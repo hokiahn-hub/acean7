@@ -43,6 +43,7 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
   <div class="meter"><div class="lv" id="lv"></div><div class="th" id="th"></div></div>
   <p class="hint">초록 막대가 빨간 선을 넘을 때 1회로 셉니다.</p>
   <p class="msg" id="msg"></p>
+  <p class="hint" id="wake"></p>
 </section>
 <div class="btns">
   <button class="pri" id="start">▶ 시작</button>
@@ -102,10 +103,14 @@ async function start(){
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;src.connect(hp).connect(an);
   buf=new Float32Array(an.fftSize);run=true;if(!t0)t0=performance.now();base=0.01;
   $('start').textContent='⏸ 정지';$('msg').style.color='var(--mut)';$('msg').textContent='처음 3~5초는 주변 소음을 학습합니다.';
-  setTimeout(()=>{if(run)$('msg').textContent=''},5000);loop();
+  setTimeout(()=>{if(run)$('msg').textContent=''},5000);lockOn();loop();
  }catch(e){$('msg').style.color='var(--hot)';$('msg').textContent='마이크 오류: '+(e.message||e.name)}
 }
-function stop(){run=false;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());$('start').textContent='▶ 시작';$('lv').style.width='0'}
+let wl=null;
+async function lockOn(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');$('wake').textContent='🔆 화면 꺼짐 방지 켜짐';wl.addEventListener('release',()=>{if(!run)$('wake').textContent=''})}else $('wake').textContent='이 브라우저는 화면 꺼짐 방지를 지원하지 않습니다. 기기 자동잠금 시간을 늘려 주세요.'}catch(e){$('wake').textContent='화면 꺼짐 방지 실패: '+e.message}}
+function lockOff(){try{wl?.release()}catch(e){}wl=null;$('wake').textContent=''}
+document.addEventListener('visibilitychange',()=>{if(run&&document.visibilityState==='visible')lockOn()});
+function stop(){run=false;lockOff();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());$('start').textContent='▶ 시작';$('lv').style.width='0'}
 $('start').addEventListener('click',start);
 $('tap').addEventListener('click',()=>{if(!t0)t0=performance.now();add()});
 $('reset').addEventListener('click',()=>{count=0;strokes=[];t0=run?performance.now():0;$('cnt').textContent='0';$('spm').textContent='0';$('time').textContent='0:00';updLeft()});
