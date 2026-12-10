@@ -38,6 +38,9 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 .scene canvas{position:absolute;inset:0;width:100%;height:100%}
 .hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;gap:8px;color:#fff;font-weight:700;text-shadow:0 1px 3px #0008;font-size:14px;pointer-events:none}
 .hud b{font-size:20px}
+.sbtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;min-height:64px;padding:0 34px;border-radius:40px;background:#0a7cff;color:#fff;font:800 22px system-ui,sans-serif;box-shadow:0 6px 20px #0006;z-index:2}
+.sbtn.run{left:12px;top:auto;bottom:10px;transform:none;min-height:44px;padding:0 16px;font-size:15px;background:rgba(10,20,40,.7)}
+.vtag{position:absolute;left:50%;top:calc(50% + 44px);transform:translateX(-50%);color:#fff;font:700 14px system-ui,sans-serif;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none;z-index:2}
 .ov{position:absolute;right:14px;bottom:6px;font:800 clamp(44px,14vw,72px)/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 8px #000a,0 0 2px #000;font-variant-numeric:tabular-nums;pointer-events:none}.ov small{font-size:.32em;font-weight:700;margin-left:4px}
 .route{position:relative;height:34px;margin:4px 4px 14px}
 .route .ln{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:light-dark(#d5dde8,#2a3546)}
@@ -49,7 +52,6 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 .jr button{flex:none;min-height:36px;padding:0 12px;font-size:13px}
 </style>
 <div class="btns" style="margin-top:0">
-  <button class="pri" id="start">▶ 시작</button>
   <button id="vbtn">🎤 음성 시작</button>
   <button id="tap">+1 수동</button>
   <button id="reset">초기화</button>
@@ -57,6 +59,8 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 <p class="hint" id="vmsg" style="margin:-8px 2px 10px"></p>
 <div class="scene" id="scene"><canvas id="cv"></canvas>
   <div class="ov" id="ov">0</div>
+  <button id="start" class="sbtn">▶ 시작</button>
+  <div class="vtag" id="vtag"></div>
   <div class="hud"><div><span id="here">잠실</span><br><b id="km">0.00 km</b></div><div style="text-align:right">속도<br><b id="spd">0.0 km/h</b></div></div>
 </div>
 <div class="route" id="route"><div class="ln"></div><div class="done" id="done"></div></div>
@@ -130,12 +134,13 @@ async function start(){
  $('msg').textContent='';
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('이 브라우저(또는 http 주소)에서는 마이크를 쓸 수 없습니다. https 주소나 PC 크롬에서 열어 주세요.');
-  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+  for(let k=0;k<4;k++){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});break}catch(err){if(k==3)throw err;await new Promise(r=>setTimeout(r,500))}}
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();try{await ctx.resume()}catch(x){}
+  if(ctx.state!=='running'){const go=()=>{ctx.resume();document.removeEventListener('pointerdown',go)};document.addEventListener('pointerdown',go);$('msg').textContent='화면을 한 번 터치하면 소리 감지가 시작됩니다.'}
   const src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=2048;
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;src.connect(hp).connect(an);
   buf=new Float32Array(an.fftSize);run=true;window.rowRunning=true;if(!t0)t0=performance.now();base=0.01;
-  $('start').textContent='⏸ 정지';$('msg').style.color='var(--mut)';$('msg').textContent='처음 3~5초는 주변 소음을 학습합니다.';
+  $('start').textContent='⏸ 정지';$('start').classList.add('run');vOff(true);$('msg').style.color='var(--mut)';$('msg').textContent='처음 3~5초는 주변 소음을 학습합니다.';
   setTimeout(()=>{if(run)$('msg').textContent=''},5000);lockOn();loop();
  }catch(e){$('msg').style.color='var(--hot)';$('msg').textContent='마이크 오류: '+(e.message||e.name)}
 }
@@ -143,23 +148,23 @@ let wl=null;
 async function lockOn(){try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');$('wake').textContent='🔆 화면 꺼짐 방지 켜짐';wl.addEventListener('release',()=>{if(!run)$('wake').textContent=''})}else $('wake').textContent='이 브라우저는 화면 꺼짐 방지를 지원하지 않습니다. 기기 자동잠금 시간을 늘려 주세요.'}catch(e){$('wake').textContent='화면 꺼짐 방지 실패: '+e.message}}
 function lockOff(){try{wl?.release()}catch(e){}wl=null;$('wake').textContent=''}
 document.addEventListener('visibilitychange',()=>{if(run&&document.visibilityState==='visible')lockOn()});
-function stop(){run=false;window.rowRunning=false;lockOff();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());$('start').textContent='▶ 시작';$('lv').style.width='0'}
+function stop(){run=false;window.rowRunning=false;lockOff();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());$('start').textContent='▶ 시작';$('start').classList.remove('run');$('lv').style.width='0';if(vWant)setTimeout(vOn,800)}
 $('start').addEventListener('click',start);
 $('ov').innerHTML='0<small>회</small>';
-// 음성으로 시작: 버튼으로 대기 → "시작"/"출발"이라고 말하면 카운트 시작
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,armed=false;
+// 음성으로 시작: 페이지를 열면 자동으로 "시작"/"출발"을 기다림
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,armed=false,vWant=true;
 function vSet(t){$('vmsg').textContent=t}
-function listen(){if(!SR||!armed||run)return;try{rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
- rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript.replace(/\s/g,'');if(/시작|출발|스타트|start/i.test(t)){armed=false;try{rec.abort()}catch(x){}vSet('음성 인식: "'+e.results[i][0].transcript.trim()+'" → 시작합니다');$('vbtn').textContent='🎤 음성 시작';setTimeout(start,300);return}}};
- rec.onend=()=>{if(armed&&!run)setTimeout(listen,250)};
- rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){armed=false;$('vbtn').textContent='🎤 음성 시작';vSet('음성 인식이 허용되지 않았습니다. 브라우저 마이크 권한을 확인해 주세요.')}};
- rec.start()}catch(e){vSet('음성 인식 오류: '+e.message)}}
-$('vbtn').addEventListener('click',()=>{
- if(!SR){vSet('이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드 크롬이나 아이폰 사파리를 써 주세요.');return}
- if(run){vSet('이미 카운트 중입니다.');return}
- try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
- if(armed){armed=false;try{rec.abort()}catch(e){}$('vbtn').textContent='🎤 음성 시작';vSet('음성 대기를 껐습니다.');return}
- armed=true;$('vbtn').textContent='🎤 듣는 중';vSet('"시작" 또는 "출발"이라고 말하면 카운트가 시작됩니다.');listen()});
+function vUi(){$('vbtn').textContent=armed?'🎤 듣는 중':'🎤 음성 켜기';$('vtag').textContent=armed&&!run?'🎤 "시작"이라고 말하세요':''}
+function vOff(keep){armed=false;try{rec&&rec.abort()}catch(e){}if(!keep)vWant=false;vUi()}
+function vOn(){if(!SR){vSet('이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드 크롬이나 아이폰 사파리를 써 주세요.');vUi();return}if(run)return;vWant=true;armed=true;vUi();listen()}
+function listen(){if(!armed||run)return;try{rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
+ rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const raw=e.results[i][0].transcript,t=raw.replace(/\s/g,'');if(/시작|출발|스타트|start|go/i.test(t)){armed=false;try{rec.abort()}catch(x){}vSet('음성 인식: "'+raw.trim()+'" → 시작');vUi();setTimeout(start,700);return}}};
+ rec.onend=()=>{if(armed&&!run)setTimeout(listen,300)};
+ rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){armed=false;vUi();vSet('화면을 한 번 터치하면 음성 대기가 켜집니다. (마이크 권한 허용 필요)');const go=()=>{document.removeEventListener('pointerdown',go);if(vWant&&!run)vOn()};document.addEventListener('pointerdown',go)}};
+ rec.start();vSet('"시작" 또는 "출발"이라고 말하면 카운트가 시작됩니다.')}catch(e){vSet('음성 인식 오류: '+e.message)}}
+$('vbtn').addEventListener('click',()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}if(run){vSet('카운트 중에는 음성 대기가 꺼집니다.');return}if(armed){vOff();vSet('음성 대기를 껐습니다.')}else vOn()});
+document.addEventListener('pointerdown',()=>{try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}},{once:true});
+vOn();
 $('tap').addEventListener('click',()=>{if(!t0)t0=performance.now();add()});
 $('reset').addEventListener('click',()=>{count=0;strokes=[];t0=run?performance.now():0;$('cnt').textContent='0';$('ov').innerHTML='0<small>회</small>';$('spm').textContent='0';$('time').textContent='0:00';updLeft()});
 }
