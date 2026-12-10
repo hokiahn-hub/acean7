@@ -20,7 +20,7 @@ h1{font-size:22px;margin:0 0 14px}
 .th{position:absolute;top:0;bottom:0;width:3px;background:var(--hot)}
 .hint{font-size:13px;color:var(--mut);margin:0}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
-button{flex:1 1 30%;min-height:52px;border:0;border-radius:14px;font:600 16px inherit;font-family:inherit;background:light-dark(#e2e8f0,#243042);color:var(--ink);cursor:pointer}
+button{flex:1 1 22%;font-size:15px;min-height:52px;border:0;border-radius:14px;font:600 16px inherit;font-family:inherit;background:light-dark(#e2e8f0,#243042);color:var(--ink);cursor:pointer}
 button.pri{background:var(--acc);color:#fff}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .set{background:var(--card);border-radius:16px;padding:16px}
 label{display:block;margin:10px 0 2px;font-size:15px}label output{float:right;color:var(--mut)}
@@ -38,6 +38,7 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 .scene canvas{position:absolute;inset:0;width:100%;height:100%}
 .hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;gap:8px;color:#fff;font-weight:700;text-shadow:0 1px 3px #0008;font-size:14px;pointer-events:none}
 .hud b{font-size:20px}
+.ov{position:absolute;right:14px;bottom:6px;font:800 clamp(44px,14vw,72px)/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 8px #000a,0 0 2px #000;font-variant-numeric:tabular-nums;pointer-events:none}.ov small{font-size:.32em;font-weight:700;margin-left:4px}
 .route{position:relative;height:34px;margin:4px 4px 14px}
 .route .ln{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:light-dark(#d5dde8,#2a3546)}
 .route .done{position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:var(--acc);width:0}
@@ -47,7 +48,15 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 .jr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin:-6px 4px 14px}
 .jr button{flex:none;min-height:36px;padding:0 12px;font-size:13px}
 </style>
+<div class="btns" style="margin-top:0">
+  <button class="pri" id="start">▶ 시작</button>
+  <button id="vbtn">🎤 음성 시작</button>
+  <button id="tap">+1 수동</button>
+  <button id="reset">초기화</button>
+</div>
+<p class="hint" id="vmsg" style="margin:-8px 2px 10px"></p>
 <div class="scene" id="scene"><canvas id="cv"></canvas>
+  <div class="ov" id="ov">0</div>
   <div class="hud"><div><span id="here">잠실</span><br><b id="km">0.00 km</b></div><div style="text-align:right">속도<br><b id="spd">0.0 km/h</b></div></div>
 </div>
 <div class="route" id="route"><div class="ln"></div><div class="done" id="done"></div></div>
@@ -74,11 +83,6 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
   <p class="msg" id="msg"></p>
   <p class="hint" id="wake"></p>
 </section>
-<div class="btns">
-  <button class="pri" id="start">▶ 시작</button>
-  <button id="tap">+1 수동</button>
-  <button id="reset">초기화</button>
-</div>
 <section class="set">
   <label>감도 (낮을수록 민감) <output id="sensO"></output></label>
   <input type="range" id="sens" min="1.3" max="6" step="0.1" value="2.5">
@@ -104,7 +108,7 @@ function say(t){if(!$('voice').checked||!window.speechSynthesis)return;const u=n
 function updLeft(){const g=+$('goal').value;$('left').textContent=g>0?Math.max(0,g-count):'–'}
 function add(){
  const now=performance.now();count++;strokes.push(now);strokes=strokes.filter(t=>now-t<30000);
- $('cnt').textContent=count;$('cnt').classList.add('flash');setTimeout(()=>$('cnt').classList.remove('flash'),150);
+ $('cnt').textContent=count;$('ov').innerHTML=count+'<small>회</small>';$('cnt').classList.add('flash');setTimeout(()=>$('cnt').classList.remove('flash'),150);
  if(strokes.length>=3){const n=strokes.length-1;$('spm').textContent=Math.round(n/((strokes[n]-strokes[0])/60000))}
  updLeft();beep();window.rowStroke&&rowStroke();const g=+$('goal').value;
  if(g>0&&count===g)say('목표 '+g+'회 달성! 수고하셨습니다');else if(count%10===0)say(count+'회');
@@ -141,8 +145,23 @@ function lockOff(){try{wl?.release()}catch(e){}wl=null;$('wake').textContent=''}
 document.addEventListener('visibilitychange',()=>{if(run&&document.visibilityState==='visible')lockOn()});
 function stop(){run=false;window.rowRunning=false;lockOff();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());$('start').textContent='▶ 시작';$('lv').style.width='0'}
 $('start').addEventListener('click',start);
+$('ov').innerHTML='0<small>회</small>';
+// 음성으로 시작: 버튼으로 대기 → "시작"/"출발"이라고 말하면 카운트 시작
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,armed=false;
+function vSet(t){$('vmsg').textContent=t}
+function listen(){if(!SR||!armed||run)return;try{rec=new SR();rec.lang='ko-KR';rec.continuous=true;rec.interimResults=true;
+ rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript.replace(/\s/g,'');if(/시작|출발|스타트|start/i.test(t)){armed=false;try{rec.abort()}catch(x){}vSet('음성 인식: "'+e.results[i][0].transcript.trim()+'" → 시작합니다');$('vbtn').textContent='🎤 음성 시작';setTimeout(start,300);return}}};
+ rec.onend=()=>{if(armed&&!run)setTimeout(listen,250)};
+ rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){armed=false;$('vbtn').textContent='🎤 음성 시작';vSet('음성 인식이 허용되지 않았습니다. 브라우저 마이크 권한을 확인해 주세요.')}};
+ rec.start()}catch(e){vSet('음성 인식 오류: '+e.message)}}
+$('vbtn').addEventListener('click',()=>{
+ if(!SR){vSet('이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드 크롬이나 아이폰 사파리를 써 주세요.');return}
+ if(run){vSet('이미 카운트 중입니다.');return}
+ try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
+ if(armed){armed=false;try{rec.abort()}catch(e){}$('vbtn').textContent='🎤 음성 시작';vSet('음성 대기를 껐습니다.');return}
+ armed=true;$('vbtn').textContent='🎤 듣는 중';vSet('"시작" 또는 "출발"이라고 말하면 카운트가 시작됩니다.');listen()});
 $('tap').addEventListener('click',()=>{if(!t0)t0=performance.now();add()});
-$('reset').addEventListener('click',()=>{count=0;strokes=[];t0=run?performance.now():0;$('cnt').textContent='0';$('spm').textContent='0';$('time').textContent='0:00';updLeft()});
+$('reset').addEventListener('click',()=>{count=0;strokes=[];t0=run?performance.now():0;$('cnt').textContent='0';$('ov').innerHTML='0<small>회</small>';$('spm').textContent='0';$('time').textContent='0:00';updLeft()});
 }
 </script>
 <script>
