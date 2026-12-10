@@ -41,6 +41,9 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 .sbtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;min-height:64px;padding:0 34px;border-radius:40px;background:#0a7cff;color:#fff;font:800 22px system-ui,sans-serif;box-shadow:0 6px 20px #0006;z-index:2}
 .sbtn.run{left:12px;top:auto;bottom:10px;transform:none;min-height:44px;padding:0 16px;font-size:15px;background:rgba(10,20,40,.7)}
 .vtag{position:absolute;left:50%;top:calc(50% + 44px);transform:translateX(-50%);color:#fff;font:700 14px system-ui,sans-serif;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none;z-index:2}
+.cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,15,30,.45);color:#fff;font:900 clamp(90px,30vw,160px)/1 system-ui,sans-serif;text-shadow:0 4px 20px #000a;z-index:3}
+.cd.on{display:flex}.cd span{animation:pop .9s ease-out both}.cd small{font-size:.45em}
+@keyframes pop{0%{transform:scale(1.8);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.9);opacity:.85}}
 .ov{position:absolute;right:14px;bottom:6px;font:800 clamp(44px,14vw,72px)/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 8px #000a,0 0 2px #000;font-variant-numeric:tabular-nums;pointer-events:none}.ov small{font-size:.32em;font-weight:700;margin-left:4px}
 .route{position:relative;height:34px;margin:4px 4px 14px}
 .route .ln{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:light-dark(#d5dde8,#2a3546)}
@@ -61,6 +64,7 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
   <div class="ov" id="ov">0</div>
   <button id="start" class="sbtn">▶ 시작</button>
   <div class="vtag" id="vtag"></div>
+  <div class="cd" id="cd"></div>
   <div class="hud"><div><span id="here">잠실</span><br><b id="km">0.00 km</b></div><div style="text-align:right">속도<br><b id="spd">0.0 km/h</b></div></div>
 </div>
 <div class="route" id="route"><div class="ln"></div><div class="done" id="done"></div></div>
@@ -129,8 +133,22 @@ function loop(){
  if(now-(strokes.at(-1)||0)>10000)$('spm').textContent='0';
  raf=requestAnimationFrame(loop);
 }
-async function start(){
+let cdT=null;
+function tone(f,d){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ctx.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+d);o.stop(ctx.currentTime+d+.02)}catch(e){}}
+function start(){
  if(run){stop();return}
+ const cd=$('cd');
+ if(cdT){clearTimeout(cdT);cdT=null;cd.classList.remove('on');$('start').style.visibility='';return}
+ try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
+ vOff(true);vSet('');$('start').style.visibility='hidden';cd.classList.add('on');
+ const seq=[['3',660],['2',660],['1',660],['시작!',990]];let i=0;
+ const step=()=>{const [t,f]=seq[i];cd.innerHTML=`<span${i==3?' style="font-size:.55em"':''}>${t}</span>`;tone(f,i==3?.5:.18);
+  try{if($('voice').checked){const u=new SpeechSynthesisUtterance(i==3?'시작':['셋','둘','하나'][i]);u.lang='ko-KR';u.rate=1.2;speechSynthesis.cancel();speechSynthesis.speak(u)}}catch(e){}
+  i++;cdT=setTimeout(i<seq.length?step:()=>{cdT=null;cd.classList.remove('on');$('start').style.visibility='';begin()},i<seq.length?1000:700)};
+ step();
+}
+async function begin(){
+ if(run)return;
  $('msg').textContent='';
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('이 브라우저(또는 http 주소)에서는 마이크를 쓸 수 없습니다. https 주소나 PC 크롬에서 열어 주세요.');
@@ -202,7 +220,7 @@ function frame(now){
  if(!arrived){dist=Math.min(END,dist+vel*dt);if(dist>=END){arrived=true;try{const u=new SpeechSynthesisUtterance('서해에 도착했습니다!');u.lang='ko-KR';speechSynthesis.speak(u)}catch(e){}}}
  const f=dist/END,s=H/300,hz=H*.52,bx=W*.42;
  // 경주
- if(race.use&&window.rowRunning&&!race.on){race.on=true;race.done='';race.start=dist;race.riv=dist+(+$('rOff').value||0);race.goal=dist+Math.max(50,+$('rDist').value||500);race.el=0;race.me=0;race.rt=0;rsay('경주 시작!')}
+ if(race.use&&window.rowRunning&&!race.on){race.on=true;race.done='';race.start=dist;race.riv=dist+(+$('rOff').value||0);race.goal=dist+Math.max(50,+$('rDist').value||500);race.el=0;race.me=0;race.rt=0}
  if(race.use&&race.on&&!race.done){race.v=Math.max(0,+$('rSpd').value||0)/3.6;
   if(window.rowRunning){race.el+=dt;race.riv+=race.v*dt;race.t+=dt;const per=Math.min(4,Math.max(1.4,10/Math.max(.1,race.v)));if(race.t>per)race.t=0}else race.t=9;
   if(dist>=race.goal||race.riv>=race.goal){race.done=dist>=race.riv?'win':'lose';if(dist>=race.goal)race.me=race.el;if(race.riv>=race.goal)race.rt=race.el;rsay(race.done==='win'?'승리! 라이벌을 이겼습니다':'아쉽게 졌습니다. 다시 도전하세요')}}
