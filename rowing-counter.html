@@ -58,9 +58,9 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
   <div class="g">
     <div><label>라이벌 속도 (km/h)</label><input type="number" id="rSpd" min="1" max="40" step="0.5" value="12" inputmode="decimal"></div>
     <div><label>라이벌 출발 (m, −뒤/+앞)</label><input type="number" id="rOff" min="-2000" max="2000" step="10" value="0" inputmode="numeric"></div>
-    <div><label>경주 거리 (km)</label><input type="number" id="rDist" min="0.1" max="55" step="0.1" value="2" inputmode="decimal"></div>
+    <div><label>경주 거리 (m)</label><input type="number" id="rDist" min="50" max="10000" step="50" value="500" inputmode="numeric"></div>
   </div>
-  <p class="hint" style="margin-top:6px">▶ 시작을 누르면 경주가 시작되고, 정지하면 라이벌도 멈춥니다.</p>
+  <p class="hint" style="margin-top:6px">▶ 시작을 누르면 트랙 경주가 시작되고, 정지하면 라이벌도 멈춥니다. 끄면 한강 항로 화면으로 돌아갑니다.</p>
 </section>
 <section class="big">
   <div class="cnt" id="cnt">0</div>
@@ -153,10 +153,10 @@ const P=[['잠실대교',0],['청담대교',2.5],['영동대교',3.6],['성수�
 const DOTS=[['잠실',0],['반포',9.6],['여의도',15.6],['가양',24],['행주',28.6],['일산',41],['서해',55]];
 const END=55000,M=10;
 let dist=0,vel=0,tS=99,arrived=false,parts=[];
-const race={use:true,on:false,done:'',start:0,riv:0,t:9,v:0,goal:0};
+const race={use:true,on:false,done:'',start:0,riv:0,t:9,v:0,goal:0,el:0,me:0,rt:0};
 const rIn=['rSpd','rOff','rDist'];
-try{const r=JSON.parse(localStorage.getItem('row-rival')||'{}');for(const k of rIn)if(r[k]!=null)$(k).value=r[k];if(r.rOn===false)$('rOn').checked=false}catch(e){}
-const rSave=()=>{race.use=$('rOn').checked;try{localStorage.setItem('row-rival',JSON.stringify({rSpd:$('rSpd').value,rOff:$('rOff').value,rDist:$('rDist').value,rOn:race.use}))}catch(e){}};
+try{const r=JSON.parse(localStorage.getItem('row-rival2')||'{}');for(const k of rIn)if(r[k]!=null)$(k).value=r[k];if(r.rOn===false)$('rOn').checked=false}catch(e){}
+const rSave=()=>{race.use=$('rOn').checked;try{localStorage.setItem('row-rival2',JSON.stringify({rSpd:$('rSpd').value,rOff:$('rOff').value,rDist:$('rDist').value,rOn:race.use}))}catch(e){}};
 [...rIn,'rOn'].forEach(i=>$(i).addEventListener('input',()=>{rSave();if(!race.on||race.done)race.on=false}));rSave();
 $('rReset').addEventListener('click',()=>{race.on=false;race.done=''});
 const rsay=t=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
@@ -178,10 +178,11 @@ function frame(now){
  if(!arrived){dist=Math.min(END,dist+vel*dt);if(dist>=END){arrived=true;try{const u=new SpeechSynthesisUtterance('서해에 도착했습니다!');u.lang='ko-KR';speechSynthesis.speak(u)}catch(e){}}}
  const f=dist/END,s=H/300,hz=H*.52,bx=W*.42;
  // 경주
- if(race.use&&window.rowRunning&&!race.on){race.on=true;race.done='';race.start=dist;race.riv=dist+(+$('rOff').value||0);race.goal=dist+Math.max(.1,+$('rDist').value||2)*1000;rsay('경주 시작!')}
+ if(race.use&&window.rowRunning&&!race.on){race.on=true;race.done='';race.start=dist;race.riv=dist+(+$('rOff').value||0);race.goal=dist+Math.max(50,+$('rDist').value||500);race.el=0;race.me=0;race.rt=0;rsay('경주 시작!')}
  if(race.use&&race.on&&!race.done){race.v=Math.max(0,+$('rSpd').value||0)/3.6;
-  if(window.rowRunning){race.riv+=race.v*dt;race.t+=dt;const per=Math.min(4,Math.max(1.4,10/Math.max(.1,race.v)));if(race.t>per)race.t=0}else race.t=9;
-  if(dist>=race.goal||race.riv>=race.goal){race.done=dist>=race.riv?'win':'lose';rsay(race.done==='win'?'승리! 라이벌을 이겼습니다':'아쉽게 졌습니다. 다시 도전하세요')}}
+  if(window.rowRunning){race.el+=dt;race.riv+=race.v*dt;race.t+=dt;const per=Math.min(4,Math.max(1.4,10/Math.max(.1,race.v)));if(race.t>per)race.t=0}else race.t=9;
+  if(dist>=race.goal||race.riv>=race.goal){race.done=dist>=race.riv?'win':'lose';if(dist>=race.goal)race.me=race.el;if(race.riv>=race.goal)race.rt=race.el;rsay(race.done==='win'?'승리! 라이벌을 이겼습니다':'아쉽게 졌습니다. 다시 도전하세요')}}
+ if(race.use){track(now,dt)}else{
  // 하늘: 낮 → 서해 노을
  const g=c.createLinearGradient(0,0,0,hz);g.addColorStop(0,rgb(mix([70,150,235],[60,70,140],f)));g.addColorStop(1,rgb(mix([190,228,255],[255,170,110],f)));
  c.fillStyle=g;c.fillRect(0,0,W,hz);
@@ -218,15 +219,64 @@ function frame(now){
  // 물보라
  for(const p of parts){if(!p.x){p.x=blade[0];p.y=by}p.x+=p.vx*s;p.y+=p.vy*s;p.vy+=.25;p.l-=dt*1.5}
  parts=parts.filter(p=>p.l>0);c.fillStyle='rgba(255,255,255,.8)';for(const p of parts){c.globalAlpha=p.l;c.beginPath();c.arc(p.x,p.y,2*s,0,7);c.fill()}c.globalAlpha=1;
- if(race.use&&race.done){c.fillStyle='rgba(0,0,0,.4)';c.fillRect(0,H*.35,W,H*.22);c.fillStyle=race.done==='win'?'#ffd84a':'#fff';c.font=`800 ${24*s}px system-ui`;c.textAlign='center';c.fillText(race.done==='win'?'🏆 승리! 라이벌을 이겼습니다':'😤 라이벌 승리 · 다시 도전!',W/2,H*.49)}
- else if(arrived){c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,H*.35,W,H*.22);c.fillStyle='#fff';c.font=`800 ${26*s}px system-ui`;c.textAlign='center';c.fillText('🌊 서해 도착! 수고하셨습니다',W/2,H*.49)}
+ if(arrived){c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,H*.35,W,H*.22);c.fillStyle='#fff';c.font=`800 ${26*s}px system-ui`;c.textAlign='center';c.fillText('🌊 서해 도착! 수고하셨습니다',W/2,H*.49)}
+ }
  // HUD·항로
  let here=P[0][0];for(const [n,k] of P)if(dist>=k*1000-150)here=n;
- $('here').textContent=arrived?'서해 도착':here+' 부근';$('km').textContent=(dist/1000).toFixed(2)+' km';$('spd').textContent=(vel*3.6).toFixed(1)+' km/h';
+ $('here').textContent=arrived?'서해 도착':here+' 부근';$('km').textContent=(dist/1000).toFixed(2)+' km';
+ $('scene').querySelector('.hud').style.display=race.use?'none':'';$('route').style.display=document.querySelector('.jr').style.display=race.use?'none':'';$('spd').textContent=(vel*3.6).toFixed(1)+' km/h';
  $('done').style.width=f*100+'%';
- if(race.use&&race.on){const g=Math.round(dist-race.riv),left=Math.max(0,race.goal-dist);$('gap2').textContent=(g>=0?`앞섬 +${g} m`:`뒤짐 ${g} m`)+` · 결승까지 ${left>=1000?(left/1000).toFixed(2)+' km':Math.round(left)+' m'}`;$('gap2').style.color=g>=0?'var(--ok)':'var(--hot)'}else $('gap2').textContent=race.use?'대기 중':'';for(const i of document.querySelectorAll('#route i'))i.classList.toggle('on',dist>=i.dataset.k*1000);
+ if(race.use&&race.on){const g=Math.round(dist-race.riv),left=Math.max(0,race.goal-dist);$('gap2').textContent=(g>=0?`앞섬 +${g} m`:`뒤짐 ${g} m`)+` · 결승까지 ${Math.round(left)} m`;$('gap2').style.color=g>=0?'var(--ok)':'var(--hot)'}else $('gap2').textContent=race.use?'대기 중':'';for(const i of document.querySelectorAll('#route i'))i.classList.toggle('on',dist>=i.dataset.k*1000);
  $('jtxt').textContent=`남은 거리 ${((END-dist)/1000).toFixed(1)} km · 1회 ≈ 10 m`;
  requestAnimationFrame(frame);
+}
+
+const fmt=t=>{const m=Math.floor(t/60),x=(t%60).toFixed(1);return m+':'+(x<10?'0':'')+x};
+function track(now,dt){
+ const s=H/300,len=race.on?race.goal-race.start:Math.max(50,+$('rDist').value||500);
+ const me=race.on?dist-race.start:0,rv=race.on?race.riv-race.start:(+$('rOff').value||0);
+ const top=H*.2,bot=H*.93,N=4,lh=(bot-top)/N,x0=W*.07,x1=W*.93,X=m=>x0+(m/len)*(x1-x0);
+ c.fillStyle='#e9eef3';c.fillRect(0,0,W,H); // 데크
+ c.fillStyle='#c9d3de';for(let x=0;x<W;x+=18*s)c.fillRect(x,0,1,top);
+ const pg=c.createLinearGradient(0,top,0,bot);pg.addColorStop(0,'#2a9be6');pg.addColorStop(1,'#1173c4');c.fillStyle=pg;c.fillRect(x0,top,x1-x0,bot-top);
+ c.strokeStyle='rgba(255,255,255,.12)';c.lineWidth=2*s;for(let i=0;i<9;i++){const y=top+(i+.5)*(bot-top)/9;c.beginPath();for(let x=x0;x<=x1;x+=8){c.lineTo(x,y+Math.sin(x/30+now/700+i)*2*s)}c.stroke()}
+ for(let i=0;i<N;i++){const cy=top+(i+.5)*lh;c.fillStyle='rgba(10,40,90,.35)';c.fillRect(x0+lh*.6,cy-2*s,x1-x0-lh*1.2,4*s);c.fillRect(x1-lh*.6,cy-lh*.18,4*s,lh*.36);c.fillRect(x0+lh*.6-4*s,cy-lh*.18,4*s,lh*.36);
+  c.fillStyle='#5b6b7d';c.font=`700 ${11*s}px system-ui`;c.textAlign='center';c.fillText(i+1,x0/2,cy+4*s)}
+ for(let i=0;i<=N;i++){const y=top+i*lh;for(let x=x0+3*s,k=0;x<x1;x+=7*s,k++){const near=x<x0+(x1-x0)*.07||x>x1-(x1-x0)*.07;c.fillStyle=near?'#e0322b':(k%3==0?'#ffd400':k%3==1?'#fff':'#2457c5');c.beginPath();c.arc(x,y,2.6*s,0,7);c.fill()}}
+ c.fillStyle='#fff';c.fillRect(x0-3*s,top,3*s,bot-top);
+ for(let y=top,k=0;y<bot;y+=6*s,k++){c.fillStyle=k%2?'#111':'#fff';c.fillRect(x1,y,4*s,6*s);c.fillStyle=k%2?'#fff':'#111';c.fillRect(x1+4*s,y,4*s,6*s)}
+ // 거리 눈금
+ c.fillStyle='#41505f';c.font=`600 ${11*s}px system-ui`;c.textAlign='center';
+ const step=len<=200?50:len<=1000?100:len<=3000?500:1000;for(let m=0;m<=len+1;m+=step){const x=X(Math.min(m,len));c.fillText(m>=len?len+' m':m,x,top-6*s);c.fillRect(x-.5,top-4*s,1,4*s)}
+ // 보트
+ const meY=top+1.5*lh,rvY=top+2.5*lh;
+ if(race.use)tb(X(rv),rvY,lh,race.on?race.t:9,race.on?race.v:0,'#2f9e5b','#d8342c','라이벌');
+ tb(X(me),meY,lh,race.on?tS:9,vel,'#d9472b','#1f6fd1','나');
+ // 상단 정보
+ c.fillStyle='#0e1520';c.font=`800 ${18*s}px system-ui`;c.textAlign='left';c.fillText('⏱ '+fmt(race.el),10*s,24*s);
+ c.textAlign='right';c.font=`700 ${14*s}px system-ui`;
+ if(race.on){const g=Math.round(me-rv);c.fillStyle=g>=0?'#16a865':'#e0322b';c.fillText(g>=0?`앞섬 +${g} m`:`뒤짐 ${g} m`,W-10*s,22*s)}
+ else{c.fillStyle='#41505f';c.fillText(len+' m 경주 · ▶ 시작으로 출발',W-10*s,22*s)}
+ c.fillStyle='#41505f';c.font=`600 ${12*s}px system-ui`;c.textAlign='left';c.fillText(`나 ${Math.max(0,Math.round(me))} m · ${(vel*3.6).toFixed(1)} km/h`,10*s,top-22*s+ 2*s);
+ if(race.done){const myT=race.me||0,rt=race.rt||((len-(+$('rOff').value||0))/Math.max(.01,race.v));
+  const rows=race.done==='win'?[['1위','나',fmt(myT)],['2위','라이벌',`${Math.round(len-(race.riv-race.start))} m 남음`]]:[['1위','라이벌',fmt(rt)],['2위','나',`${Math.round(len-me)} m 남음`]];
+  const bw=Math.min(W*.8,300*s),bh=96*s,bx=(W-bw)/2,by=(H-bh)/2;c.fillStyle='rgba(8,20,40,.88)';c.beginPath();c.roundRect(bx,by,bw,bh,12*s);c.fill();
+  c.fillStyle=race.done==='win'?'#ffd84a':'#fff';c.font=`800 ${17*s}px system-ui`;c.textAlign='center';c.fillText(race.done==='win'?'🏆 승리!':'😤 라이벌 승리',W/2,by+26*s);
+  c.font=`600 ${14*s}px system-ui`;rows.forEach((r,i)=>{const y=by+52*s+i*24*s;c.fillStyle=i?'#c9d3de':'#fff';c.textAlign='left';c.fillText(r[0]+'  '+r[1],bx+18*s,y);c.textAlign='right';c.fillText(r[2],bx+bw-18*s,y)})}
+}
+function tb(x,y,lh,tS,v,hull,shirt,name){
+ const s=H/300,L=lh*1.25,w=lh*.15,cx=x-L*.5;
+ let a,dip;if(tS<.7){a=1-2*(tS/.7);dip=1}else if(tS<1.9){a=-1+2*((tS-.7)/1.2);dip=0}else{a=1;dip=0}
+ if(v>.3){c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.5*s;c.beginPath();c.moveTo(x-L,y);c.lineTo(x-L-Math.min(v,5)*9*s,y-lh*.3);c.moveTo(x-L,y);c.lineTo(x-L-Math.min(v,5)*9*s,y+lh*.3);c.stroke()}
+ const ang=a*.75,ol=lh*.48; // 노 각도: +앞(뱃머리 쪽)
+ c.lineCap='round';
+ for(const sg of[-1,1]){const ex=cx+Math.sin(ang)*ol,ey=y+sg*Math.cos(ang)*ol;c.strokeStyle='#f4ead2';c.lineWidth=2*s;c.beginPath();c.moveTo(cx-Math.sin(ang)*lh*.12,y-sg*lh*.05);c.lineTo(ex,ey);c.stroke();
+  c.fillStyle=dip?'#fff':'#f4ead2';c.beginPath();c.ellipse(ex,ey,5*s,2.6*s,ang,0,7);c.fill();
+  if(dip&&tS<.7){c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=1;c.beginPath();c.arc(ex,ey,(3+tS*8)*s,0,7);c.stroke()}}
+ c.fillStyle=hull;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x-L*.5,y-w,x-L,y);c.quadraticCurveTo(x-L*.5,y+w,x,y);c.fill();
+ const lean=-a*lh*.12;c.fillStyle=shirt;c.beginPath();c.ellipse(cx+lean,y,lh*.11,lh*.17,0,0,7);c.fill();
+ c.fillStyle='#f1c19a';c.beginPath();c.arc(cx+lean+lh*.03,y,lh*.07,0,7);c.fill();
+ c.fillStyle='#0e1520';c.font=`700 ${11*s}px system-ui`;c.textAlign='center';c.fillStyle='rgba(255,255,255,.95)';c.fillText(name,cx,y-lh*.28);
 }
 function boat(bx,by,s,tS,vel,hull,shirt,cap){
  // 스트로크 단계: 0~0.7초 드라이브, 0.7~1.9초 리커버리
