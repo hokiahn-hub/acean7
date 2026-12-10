@@ -33,6 +33,25 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 <body>
 <main>
 <h1>🚣 로잉 스트로크 카운터</h1>
+<style>
+.scene{position:relative;border-radius:20px;overflow:hidden;margin-bottom:12px;background:#9fd3ff;aspect-ratio:16/9;max-height:300px;width:100%}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;gap:8px;color:#fff;font-weight:700;text-shadow:0 1px 3px #0008;font-size:14px;pointer-events:none}
+.hud b{font-size:20px}
+.route{position:relative;height:34px;margin:4px 4px 14px}
+.route .ln{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:light-dark(#d5dde8,#2a3546)}
+.route .done{position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:var(--acc);width:0}
+.route i{position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--card);border:2px solid #8aa0b8}
+.route i.on{border-color:var(--acc);background:var(--acc)}
+.route span{position:absolute;top:20px;font-size:11px;color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+.jr{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin:-6px 4px 14px}
+.jr button{flex:none;min-height:36px;padding:0 12px;font-size:13px}
+</style>
+<div class="scene" id="scene"><canvas id="cv"></canvas>
+  <div class="hud"><div><span id="here">잠실</span><br><b id="km">0.00 km</b></div><div style="text-align:right">속도<br><b id="spd">0.0 km/h</b></div></div>
+</div>
+<div class="route" id="route"><div class="ln"></div><div class="done" id="done"></div></div>
+<div class="jr"><span id="jtxt">잠실 → 서해 약 55 km · 1회 ≈ 10 m</span><button id="jreset">항로 처음부터</button></div>
 <section class="big">
   <div class="cnt" id="cnt">0</div>
   <div class="row">
@@ -77,7 +96,7 @@ function add(){
  const now=performance.now();count++;strokes.push(now);strokes=strokes.filter(t=>now-t<30000);
  $('cnt').textContent=count;$('cnt').classList.add('flash');setTimeout(()=>$('cnt').classList.remove('flash'),150);
  if(strokes.length>=3){const n=strokes.length-1;$('spm').textContent=Math.round(n/((strokes[n]-strokes[0])/60000))}
- updLeft();beep();const g=+$('goal').value;
+ updLeft();beep();window.rowStroke&&rowStroke();const g=+$('goal').value;
  if(g>0&&count===g)say('목표 '+g+'회 달성! 수고하셨습니다');else if(count%10===0)say(count+'회');
 }
 function loop(){
@@ -114,6 +133,89 @@ function stop(){run=false;lockOff();cancelAnimationFrame(raf);stream?.getTracks(
 $('start').addEventListener('click',start);
 $('tap').addEventListener('click',()=>{if(!t0)t0=performance.now();add()});
 $('reset').addEventListener('click',()=>{count=0;strokes=[];t0=run?performance.now():0;$('cnt').textContent='0';$('spm').textContent='0';$('time').textContent='0:00';updLeft()});
+}
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+// 잠실대교 기준 하류 방향 대략 거리(km)
+const P=[['잠실대교',0],['청담대교',2.5],['영동대교',3.6],['성수대교',5.2],['동호대교',7],['한남대교',8.2],['반포대교',9.6],['동작대교',11],['한강대교',13],['원효대교',14.3],['마포대교',15.6],['서강대교',16.7],['양화대교',19],['성산대교',20.6],['가양대교',24],['방화대교',27],['행주대교',28.6],['김포대교',33],['일산대교',41],['전류리',47],['서해',55]];
+const DOTS=[['잠실',0],['반포',9.6],['여의도',15.6],['가양',24],['행주',28.6],['일산',41],['서해',55]];
+const END=55000,M=10;
+let dist=0,vel=0,tS=99,arrived=false,parts=[];
+try{dist=+localStorage.getItem('row-dist')||0;arrived=dist>=END}catch(e){}
+const cv=$('cv'),c=cv.getContext('2d');let W=0,H=0;
+const fit=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0)};
+const ro=new ResizeObserver(fit);ro.observe(cv);
+$('route').insertAdjacentHTML('beforeend',DOTS.map(([n,k])=>`<i style="left:${k/55*100}%" data-k="${k}"></i><span style="left:${Math.min(96,Math.max(4,k/55*100))}%">${n}</span>`).join(''));
+window.rowStroke=()=>{vel+=M/2.5;tS=0;for(let i=0;i<8;i++)parts.push({x:0,y:0,vx:-1-Math.random()*2,vy:-1.5-Math.random()*2,l:1})};
+$('jreset').addEventListener('click',()=>{dist=0;vel=0;arrived=false;save()});
+const save=()=>{try{localStorage.setItem('row-dist',dist)}catch(e){}};setInterval(save,2000);
+const hash=i=>{const x=Math.sin(i*127.1)*43758.5;return x-Math.floor(x)};
+const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+const rgb=a=>`rgb(${a})`;
+let lt=performance.now();
+function frame(now){
+ const dt=Math.min(.1,(now-lt)/1000);lt=now;tS+=dt;
+ vel*=Math.exp(-dt/2.5);if(vel<.02)vel=0;
+ if(!arrived){dist=Math.min(END,dist+vel*dt);if(dist>=END){arrived=true;try{const u=new SpeechSynthesisUtterance('서해에 도착했습니다!');u.lang='ko-KR';speechSynthesis.speak(u)}catch(e){}}}
+ const f=dist/END,s=H/300,hz=H*.52,bx=W*.42;
+ // 하늘: 낮 → 서해 노을
+ const g=c.createLinearGradient(0,0,0,hz);g.addColorStop(0,rgb(mix([70,150,235],[60,70,140],f)));g.addColorStop(1,rgb(mix([190,228,255],[255,170,110],f)));
+ c.fillStyle=g;c.fillRect(0,0,W,hz);
+ if(f>.5){c.globalAlpha=(f-.5)*2;c.fillStyle='#ffd27a';c.beginPath();c.arc(W*.8,hz-20*s+ (1-f)*60*s,26*s,0,7);c.fill();c.globalAlpha=1}
+ // 먼 산
+ c.fillStyle=rgb(mix([120,160,190],[120,100,140],f));c.beginPath();c.moveTo(0,hz);
+ for(let x=0;x<=W+20;x+=20){const w=(x+dist*.08)/90;c.lineTo(x,hz-30*s-Math.sin(w)*14*s-Math.sin(w*2.3)*8*s)}c.lineTo(W,hz);c.fill();
+ // 도시 스카이라인 (하구로 갈수록 낮아짐)
+ const city=Math.max(0,1-Math.max(0,f-.5)/.35),off=dist*.4;
+ c.fillStyle=rgb(mix([88,110,140],[70,60,95],f));
+ for(let i=Math.floor(off/22)-1;i<(off+W)/22+1;i++){const h=(20+hash(i)*70)*s*city*(hash(i*3)>.15?1:.3);if(h<2)continue;const x=i*22-off;c.fillRect(x,hz-h,18*s+2,h);
+  c.fillStyle='rgba(255,240,180,.5)';for(let y=hz-h+6*s;y<hz-6*s;y+=9*s)if(hash(i*7+y)>.6)c.fillRect(x+4*s,y,3*s,3*s);c.fillStyle=rgb(mix([88,110,140],[70,60,95],f))}
+ // 강둑·나무
+ const off2=dist*1.2;c.fillStyle=rgb(mix([96,160,90],[110,120,80],f));c.fillRect(0,hz-6*s,W,8*s);
+ for(let i=Math.floor(off2/40)-1;i<(off2+W)/40+1;i++){if(hash(i+.5)<.45)continue;const x=i*40-off2;c.fillStyle='#4f7d45';c.beginPath();c.arc(x,hz-12*s,(7+hash(i)*5)*s,0,7);c.fill()}
+ // 물
+ const wg=c.createLinearGradient(0,hz,0,H);wg.addColorStop(0,rgb(mix([80,140,190],[120,110,150],f)));wg.addColorStop(1,rgb(mix([25,70,120],[30,45,90],f)));c.fillStyle=wg;c.fillRect(0,hz,W,H-hz);
+ c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1.5*s;
+ for(let r=0;r<7;r++){const y=hz+(r+1)*(H-hz)/8,sp=.6+r*.35,o=(dist*2*sp)%(60*s);c.beginPath();for(let x=-o;x<W;x+=60*s){c.moveTo(x,y);c.lineTo(x+(14+r*3)*s,y)}c.stroke()}
+ // 다리
+ const PX=2.2*s;
+ for(const [n,k] of P){const x=bx+(k*1000-dist)*PX;if(x<-140*s||x>W+140*s)continue;
+  if(!n.endsWith('대교')){c.fillStyle='#fff';c.font=`700 ${13*s}px system-ui`;c.textAlign='center';c.fillText('📍 '+n,x,hz-40*s);continue}
+  c.fillStyle='rgba(60,60,70,.9)';c.fillRect(x-70*s,hz-34*s,140*s,9*s);
+  c.fillStyle='rgba(80,80,90,.95)';for(const px of[-50,0,50])c.fillRect(x+px*s-4*s,hz-25*s,8*s,H-hz+25*s);
+  c.fillStyle='#fff';c.font=`700 ${12*s}px system-ui`;c.textAlign='center';c.fillText(n,x,hz-40*s)}
+ // 보트 + 노 젓는 사람
+ const by=hz+(H-hz)*.42+Math.sin(now/600)*1.5*s;
+ // 스트로크 단계: 0~0.7초 드라이브, 0.7~1.9초 리커버리
+ let a,dip;if(tS<.7){const t=tS/.7;a=.75-1.5*t;dip=1}else if(tS<1.9){const t=(tS-.7)/1.2;a=-.75+1.5*t;dip=0}else{a=.75;dip=.4}
+ const lean=-a*.9; // 캐치=앞(오른쪽)으로 숙임
+ if(vel>.3){c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=2*s;c.beginPath();c.moveTo(bx-80*s,by+6*s);c.lineTo(bx-80*s-vel*25*s,by+2*s);c.moveTo(bx-80*s,by+8*s);c.lineTo(bx-80*s-vel*25*s,by+14*s);c.stroke()}
+ c.fillStyle='#d9472b';c.beginPath();c.moveTo(bx-85*s,by);c.quadraticCurveTo(bx,by+16*s,bx+95*s,by-2*s);c.lineTo(bx+95*s,by-5*s);c.lineTo(bx-85*s,by-6*s);c.fill();
+ c.fillStyle='#fff';c.fillRect(bx-85*s,by-7*s,180*s,2*s);
+ const seat=bx-a*12*s,hip=[seat,by-9*s],sh=[hip[0]+Math.sin(lean)*30*s,hip[1]-Math.cos(lean)*30*s];
+ const lock=[bx+6*s,by-10*s],L=75*s,blade=[lock[0]+Math.sin(a)*L*.9,by+(dip?10:-10)*s+ (1-Math.abs(a))*4*s],hand=[lock[0]-(blade[0]-lock[0])*.25,lock[1]-6*s];
+ c.lineCap='round';
+ c.strokeStyle='#2b3a55';c.lineWidth=6*s;c.beginPath();c.moveTo(hip[0],hip[1]);c.lineTo(hip[0]+18*s,hip[1]-6*s+a*4*s);c.lineTo(bx+26*s,by-8*s);c.stroke(); // 다리
+ c.strokeStyle='#1f6fd1';c.lineWidth=8*s;c.beginPath();c.moveTo(hip[0],hip[1]);c.lineTo(sh[0],sh[1]);c.stroke(); // 몸통
+ c.strokeStyle='#f1c19a';c.lineWidth=4*s;c.beginPath();c.moveTo(sh[0],sh[1]+3*s);c.lineTo(hand[0],hand[1]);c.stroke(); // 팔
+ c.fillStyle='#f1c19a';c.beginPath();c.arc(sh[0]+Math.sin(lean)*8*s,sh[1]-Math.cos(lean)*8*s-2*s,6.5*s,0,7);c.fill();
+ c.fillStyle='#ffcc00';c.beginPath();c.arc(sh[0]+Math.sin(lean)*8*s,sh[1]-Math.cos(lean)*8*s-5*s,6.5*s,Math.PI,0);c.fill(); // 모자
+ c.strokeStyle='#e8d9b5';c.lineWidth=3*s;c.beginPath();c.moveTo(hand[0],hand[1]);c.lineTo(blade[0],blade[1]);c.stroke(); // 노
+ c.fillStyle='#e8d9b5';c.save();c.translate(blade[0],blade[1]);c.rotate(a*.5);c.fillRect(-4*s,-2*s,8*s,14*s);c.restore();
+ // 물보라
+ for(const p of parts){if(!p.x){p.x=blade[0];p.y=by}p.x+=p.vx*s;p.y+=p.vy*s;p.vy+=.25;p.l-=dt*1.5}
+ parts=parts.filter(p=>p.l>0);c.fillStyle='rgba(255,255,255,.8)';for(const p of parts){c.globalAlpha=p.l;c.beginPath();c.arc(p.x,p.y,2*s,0,7);c.fill()}c.globalAlpha=1;
+ if(arrived){c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,H*.35,W,H*.22);c.fillStyle='#fff';c.font=`800 ${26*s}px system-ui`;c.textAlign='center';c.fillText('🌊 서해 도착! 수고하셨습니다',W/2,H*.49)}
+ // HUD·항로
+ let here=P[0][0];for(const [n,k] of P)if(dist>=k*1000-150)here=n;
+ $('here').textContent=arrived?'서해 도착':here+' 부근';$('km').textContent=(dist/1000).toFixed(2)+' km';$('spd').textContent=(vel*3.6).toFixed(1)+' km/h';
+ $('done').style.width=f*100+'%';for(const i of document.querySelectorAll('#route i'))i.classList.toggle('on',dist>=i.dataset.k*1000);
+ $('jtxt').textContent=`남은 거리 ${((END-dist)/1000).toFixed(1)} km · 1회 ≈ 10 m`;
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 }
 </script>
 </body>
