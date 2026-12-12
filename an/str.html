@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script>try{if(!window.claude&&parent!==window&&parent.claude)window.claude=parent.claude}catch(e){}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스트레칭 타이머</title>
+<meta name="claude:search" content="스트레칭 운동용 인터벌 타이머입니다. 동작 시간(초), 반복 횟수, 횟수 사이 휴식 간격을 버튼이나 직접 입력으로 정한 뒤 시작하면 큰 원형 링이 남은 시간을 보여 주고, 회차가 시작될 때 몇 회째인지와 동작 중 일정 간격의 초 카운트를 영어 여성 음성으로 읽어 주며, 운동하는 동안 화면이 꺼지지 않게 유지하고, "시작"이라고 말하면 음성 명령으로 타이머가 시작됩니다. 마친 운동은 월간 캘린더에 날짜별로 기록되어 운동일, 운동 분, 연속 운동일과 그날의 세부 기록을 볼 수 있습니다. 홈트레이닝 타이머, 인터벌 타이머, 운동 일지와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 밝고 차분한 코치, 군더더기 없는 운동 도구
+   IDEA: 체육관 벽에 걸린 큰 원형 인터벌 시계
+   PICTURE: 화면 상단의 큰 진행 링과 남은 초
+   COLOUR and TYPE: 흰 바탕, 코랄(운동)·하늘색(휴식)·노랑(준비) / Outfit 숫자 + Noto Sans KR
+   LAYOUT: 시계 위, 설정 카드 3개 아래, 좁은 화면은 한 줄로 쌓기 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1420);--ink:light-dark(#151a24,#eef1f6);--mute:light-dark(#5d6575,#9aa3b5);--card:light-dark(#f4f5f8,#1a2131);--line:light-dark(#e2e5ec,#2a3346);--work:#ff5a36;--rest:#2f8cff;--prep:#f2b100;--done:#7b5cff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rest);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 48px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:18px;padding:24px 16px 28px;border-radius:28px;background:var(--card);transition:background .4s}
+.ringbox{position:relative;width:min(78vw,360px);aspect-ratio:1}
+.ringbox svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:none;stroke:var(--line);stroke-width:14}
+.prog{fill:none;stroke:var(--work);stroke-width:14;stroke-linecap:round;transition:stroke-dashoffset .25s linear,stroke .3s}
+.center{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.phase{font-weight:700;font-size:18px;color:var(--work)}
+.big{font:700 clamp(64px,18vw,112px)/1 "Outfit",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.setno{color:var(--mute);font-size:16px;margin-top:6px;font-variant-numeric:tabular-nums}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:360px}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--work)}.dots i.cur{background:transparent;box-shadow:inset 0 0 0 3px var(--work)}
+.ctrl{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{min-height:52px;padding:0 26px;border-radius:999px;border:0;font-weight:700;cursor:pointer;background:var(--line)}
+.btn.main{background:var(--work);color:#fff;min-width:140px;font-size:18px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.mic[aria-pressed=true]{background:var(--rest);color:#fff}
+.btn.mic[aria-pressed=true]::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;margin-right:8px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.total{color:var(--mute);font-size:14px}
+</style>
+<h1>스트레칭 타이머</h1>
+<p class="sub">시간·횟수·휴식 간격을 정하고 시작을 누르세요. 전환될 때 소리로 알려 드립니다.</p>
+<section class="stage" id="stage">
+  <div class="ringbox">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="track" cx="100" cy="100" r="88"/><circle class="prog" id="prog" cx="100" cy="100" r="88"/></svg>
+    <div class="center">
+      <div class="phase" id="phase">대기</div>
+      <div class="big" id="big">20</div>
+      <div class="setno" id="setno">1 / 5회</div>
+    </div>
+  </div>
+  <div class="dots" id="dots"></div>
+  <div class="ctrl">
+    <button class="btn main" id="startBtn">시작</button>
+    <button class="btn" id="skipBtn" disabled>건너뛰기</button>
+    <button class="btn" id="resetBtn">처음으로</button>
+    <button class="btn mic" id="micBtn" hidden aria-pressed="false">음성 명령 켜기</button>
+  </div>
+  <div class="total" id="micNote" hidden></div>
+  <div class="total" id="total"></div>
+  <div class="total" id="awake" hidden>☀ 화면 켜짐 유지 중</div>
+  <div class="total" id="voiceNote" hidden>이 앱에서는 음성 읽기가 지원되지 않아 카운트를 신호음으로 알려 드립니다.</div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:20px;padding:16px}
+.card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card h2 b{width:10px;height:10px;border-radius:50%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{min-height:44px;min-width:56px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500;white-space:nowrap}
+.chip.sel{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center}
+.step button{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:22px;cursor:pointer}
+.step label{position:relative;display:block}
+.step input{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);text-align:center;font:700 20px "Outfit",sans-serif;padding-right:28px}
+.step span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--mute);font-size:14px;pointer-events:none}
+.opt{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap;color:var(--mute);font-size:15px}
+.opt label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.opt input{width:20px;height:20px}
+</style>
+<div class="grid" id="settings">
+  <div class="card">
+    <h2><b style="background:var(--work)"></b>동작 시간</h2>
+    <div class="chips" data-k="work"></div>
+    <div class="step" data-k="work"><button aria-label="5초 줄이기">−</button><label><input id="work" type="number" inputmode="numeric" min="1" max="600"><span>초</span></label><button aria-label="5초 늘리기">+</button></div>
+  </div>
+  <div class="card">
+    <h2><b style="background:var(--done)"></b>횟수</h2>
+    <div class="chips" data-k="reps"></div>
+    <div class="step" data-k="reps"><button aria-label="1회 줄이기">−</button><label><input id="reps" type="number" inputmode="numeric" min="1" max="99"><span>회</span></label><button aria-label="1회 늘리기">+</button></div>
+  </div>
+  <div class="card">
+    <h2><b style="background:var(--rest)"></b>횟수 사이 간격</h2>
+    <div class="chips" data-k="rest"></div>
+    <div class="step" data-k="rest"><button aria-label="5초 줄이기">−</button><label><input id="rest" type="number" inputmode="numeric" min="0" max="600"><span>초</span></label><button aria-label="5초 늘리기">+</button></div>
+  </div>
+</div>
+<div class="opt">
+  <label><input type="checkbox" id="prepOn" checked> 시작 전 3초 준비</label>
+  <label><input type="checkbox" id="soundOn" checked> 소리 알림</label>
+  <label><input type="checkbox" id="voiceOn" checked> 음성 안내(영어·여성 목소리)</label>
+  <label><input type="checkbox" id="awakeOn" checked> 운동 중·음성 명령 중 화면 켜짐 유지</label>
+  <span class="cnt">카운트 간격
+    <span class="chips" id="cntChips" style="margin:0;display:inline-flex"></span>
+  </span>
+</div>
+<style>.cnt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.cnt .chip{min-width:48px}</style>
+
+<style>
+.log{margin-top:34px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:760px){.log{grid-template-columns:minmax(0,1fr)}}
+.log h2{font-size:22px;margin:0 0 4px}
+.sync{color:var(--mute);font-size:13px;margin:0 0 12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stat{background:var(--card);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font:700 26px/1.1 "Outfit",sans-serif;font-variant-numeric:tabular-nums}
+.stat span{color:var(--mute);font-size:13px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calhead strong{font-size:18px}
+.nav{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:18px}
+.today{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:14px;margin-right:6px}
+.wk,.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wk div{text-align:center;font-size:13px;color:var(--mute);padding:4px 0}
+.wk div:first-child{color:var(--work)}
+.day{aspect-ratio:1;min-height:40px;border-radius:12px;border:1px solid transparent;background:var(--card);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;font-variant-numeric:tabular-nums}
+.day .n{font-size:15px;font-weight:500}
+.day .c{font-size:11px;font-weight:700;min-height:14px}
+.day.l1{background:color-mix(in srgb,var(--work) 25%,var(--card))}
+.day.l2{background:color-mix(in srgb,var(--work) 50%,var(--card))}
+.day.l3{background:var(--work);color:#fff}
+.day.is-today{border-color:var(--ink)}
+.day.sel{outline:3px solid var(--rest);outline-offset:1px}
+.day.sun .n{color:var(--work)}.day.l3.sun .n{color:#fff}
+.dayp{border:1px solid var(--line);border-radius:20px;padding:16px}
+.dayp h3{font-size:18px;margin:0 0 2px}
+.dayp .sum{color:var(--mute);font-size:14px;margin:0 0 12px}
+.rec{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.rec time{font:700 17px "Outfit",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec .d{font-size:15px}
+.rec .tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px;white-space:nowrap}
+.tag.ok{background:color-mix(in srgb,var(--done) 18%,transparent);color:var(--done)}
+.tag.part{background:color-mix(in srgb,var(--prep) 22%,transparent);color:light-dark(#8a6400,var(--prep))}
+.del{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;cursor:pointer;color:var(--mute)}
+.empty{color:var(--mute);padding:14px 0;border-top:1px solid var(--line)}
+.undo{margin-top:10px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+</style>
+<section class="log">
+  <div>
+    <h2>운동 캘린더</h2>
+    <p class="sync" id="sync">기록을 불러오는 중…</p>
+    <div class="stats">
+      <div class="stat"><b id="sDays">0</b><span>이번 달 운동일</span></div>
+      <div class="stat"><b id="sMin">0</b><span>이번 달 운동 분</span></div>
+      <div class="stat"><b id="sStreak">0</b><span>연속 운동일</span></div>
+    </div>
+    <div class="calhead">
+      <button class="nav" id="prevM" aria-label="이전 달">‹</button>
+      <strong id="mon"></strong>
+      <div><button class="today" id="toM">오늘</button><button class="nav" id="nextM" aria-label="다음 달">›</button></div>
+    </div>
+    <div class="wk"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div class="cal" id="cal"></div>
+  </div>
+  <div class="dayp" id="dayp"></div>
+</section>
+
+</div>
+<video id="nsv" muted playsinline loop title="" aria-hidden="true" style="position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none"><source src="data:video/webm;base64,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" type="video/webm"><source src="data:video/mp4;base64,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" type="video/mp4"></video>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PRESET={work:[10,20,30,45,60],reps:[3,5,8,10,15],rest:[0,5,10,15,30]};
+const LIM={work:[1,600,5],reps:[1,99,1],rest:[0,600,5]};
+const COL={work:'var(--work)',rest:'var(--rest)',prep:'var(--prep)',done:'var(--done)',idle:'var(--work)'};
+const NAME={work:'스트레칭',rest:'휴식',prep:'준비',done:'완료!',idle:'대기'};
+let cfg={work:20,reps:5,rest:10};
+try{const s=JSON.parse(localStorage.getItem('stretchCfg')||'null');if(s)cfg={...cfg,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem('stretchCfg',JSON.stringify(cfg))}catch(e){}};
+
+const C=2*Math.PI*88,prog=$('prog');prog.style.strokeDasharray=C;
+let st={phase:'idle',rep:1,left:cfg.work,dur:cfg.work,running:false,end:0},tick=null,ac=null;
+
+function clamp(k,v){const[a,b]=LIM[k];v=Math.round(Number(v));if(!isFinite(v))v=cfg[k];return Math.min(b,Math.max(a,v))}
+function setVal(k,v){cfg[k]=clamp(k,v);save();renderSettings();if(st.phase==='idle'||st.phase==='done')resetRun();}
+function renderSettings(){
+  for(const k of ['work','reps','rest']){
+    $(k).value=cfg[k];
+    document.querySelector(`.chips[data-k=${k}]`).innerHTML=PRESET[k].map(v=>`<button class="chip${v===cfg[k]?' sel':''}" data-v="${v}">${v}${k==='reps'?'회':'초'}</button>`).join('');
+  }
+  const t=cfg.work*cfg.reps+cfg.rest*(cfg.reps-1);
+  $('total').textContent=`총 소요 시간 약 ${Math.floor(t/60)}분 ${t%60}초`;
+}
+document.querySelectorAll('.chips').forEach(el=>el.addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setVal(el.dataset.k,b.dataset.v)}));
+document.querySelectorAll('.step').forEach(el=>{
+  const k=el.dataset.k,[m,p]=el.querySelectorAll('button');
+  m.addEventListener('click',()=>setVal(k,cfg[k]-LIM[k][2]));
+  p.addEventListener('click',()=>setVal(k,cfg[k]+LIM[k][2]));
+  el.querySelector('input').addEventListener('change',e=>setVal(k,e.target.value));
+});
+
+/* ---------- 소리 (휴대폰 대응) ---------- */
+let silentEl=null;const beepCache={};
+const TONES=[[1100,250],[600,300],[700,90],[1320,200],[900,70]];
+function wavUrl(freq,ms,vol){
+  const sr=22050,n=Math.max(1,Math.floor(sr*ms/1000)),buf=new ArrayBuffer(44+n*2),dv=new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+  dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const env=Math.min(1,i/150,(n-i)/300);dv.setInt16(44+i*2,freq?Math.round(Math.sin(2*Math.PI*freq*i/sr)*vol*env*32767):0,true)}
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+function beepEl(f,ms){const k=f+'_'+ms;if(!beepCache[k]){const a=new Audio(wavUrl(f,ms,.8));a.preload='auto';beepCache[k]=a}return beepCache[k]}
+/* 시작 버튼을 누른 순간(사용자 동작 안)에 모든 소리 경로를 잠금 해제 */
+function unlockAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // 아이폰 무음 스위치 무시
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume();
+    const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0);
+  }catch(e){}
+  try{if(!voiceEl.src){voiceEl.src='en/prep.mp3'}voiceEl.muted=true;const vp=voiceEl.play();if(vp)vp.then(()=>{if(voiceEl.muted){voiceEl.pause();voiceEl.muted=false}}).catch(()=>{voiceEl.muted=false})}catch(e){}
+  try{preloadClips()}catch(e){}
+  try{if(!silentEl){silentEl=new Audio(wavUrl(0,1000,0));silentEl.loop=true}silentEl.play().catch(()=>{})}catch(e){}
+  for(const[f,ms]of TONES){try{const a=beepEl(f,ms);a.muted=true;const p=a.play();if(p)p.then(()=>{a.pause();a.currentTime=0;a.muted=false}).catch(()=>{a.muted=false})}catch(e){}}
+}
+function stopSilent(){try{if(silentEl)silentEl.pause()}catch(e){}}
+function beep(f=880,ms=150,n=1){
+  if(!$('soundOn').checked)return;
+  if(ac&&ac.state!=='running'){try{ac.resume()}catch(e){}}
+  if(ac&&ac.state==='running'){
+    try{for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*(ms/1000+.08);
+      o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.7,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+ms/1000);o.start(t);o.stop(t+ms/1000+.02)}return}catch(e){}
+  }
+  for(let i=0;i<n;i++)setTimeout(()=>{try{const a=beepEl(f,ms);a.muted=false;a.currentTime=0;const p=a.play();if(p)p.catch(()=>{})}catch(e){}},i*(ms+80));
+}
+
+
+/* ---------- 음성 안내 ---------- */
+let cntEvery=2;try{cntEvery=+localStorage.getItem('stretchCnt')||2}catch(e){}
+function renderCnt(){$('cntChips').innerHTML=[1,2,3,5].map(v=>`<button class="chip${v===cntEvery?' sel':''}" data-v="${v}">${v}초</button>`).join('')}
+$('cntChips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cntEvery=+b.dataset.v;try{localStorage.setItem('stretchCnt',cntEvery)}catch(x){}renderCnt()});
+renderCnt();
+let ttsNs=null;
+if(window.claude&&claude.use)claude.use('tts').then(t=>{ttsNs=t}).catch(()=>{});
+const koVoice=()=>{try{return speechSynthesis.getVoices().find(v=>/^ko/i.test(v.lang))||null}catch(e){return null}};
+try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}catch(e){}
+let voiceWarned=false;
+function say(text,fallback){
+  if(!$('voiceOn').checked)return;
+  const hasSS='speechSynthesis' in window;let voices=[];try{voices=hasSS?speechSynthesis.getVoices():[]}catch(e){}
+  const en=voices.filter(x=>/^en/i.test(x.lang));const v=en.find(x=>/samantha|victoria|karen|zira|aria|jenny|female|woman/i.test(x.name))||en[0]||null;
+  if(hasSS&&(v||!ttsNs)){
+    try{
+      const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=1.05;u.pitch=1.1;u.volume=1;if(v)u.voice=v;
+      const busy=speechSynthesis.speaking||speechSynthesis.pending;
+      if(busy){speechSynthesis.cancel();setTimeout(()=>speechSynthesis.speak(u),60)}else speechSynthesis.speak(u);
+      if(speechSynthesis.paused)speechSynthesis.resume();
+      return;
+    }catch(e){}
+  }
+  if(ttsNs){ttsNs.speak(text,{language:'en',rate:1.2}).catch(()=>{if(fallback)fallback()});return}
+  if(!voiceWarned){voiceWarned=true;$('voiceNote').hidden=false}
+  if(fallback)fallback();
+}
+let lastCnt=-1;
+
+/* ---------- 녹음된 음성(숫자·회차) ---------- */
+const clipBuf={},clipLoad={};const voiceEl=new Audio();voiceEl.preload='auto';let curSrc=null;
+const hasClip=k=>/^n([1-9]\d?|1[01]\d|120)$/.test(k)||/^r([1-9]|[12]\d|30)$/.test(k)||['prep','rest','done'].includes(k);
+function loadClip(k){
+  if(!ac||!hasClip(k))return null;if(clipBuf[k]||clipLoad[k])return clipLoad[k];
+  clipLoad[k]=fetch('en/'+k+'.mp3').then(r=>{if(!r.ok)throw new Error('x');return r.arrayBuffer()})
+    .then(b=>new Promise((res,rej)=>ac.decodeAudioData(b,res,rej))).then(d=>{clipBuf[k]=d;return d}).catch(()=>{clipLoad[k]=null;return null});
+  return clipLoad[k];
+}
+function preloadClips(){
+  const ks=['prep','rest','done'];for(let n=1;n<=Math.min(cfg.reps,30);n++)ks.push('r'+n);
+  for(let n=cntEvery;n<Math.min(cfg.work,121);n+=cntEvery)ks.push('n'+n);ks.forEach(loadClip);
+}
+function playClip(k){
+  if(ac&&ac.state==='running'&&clipBuf[k]){
+    try{if(curSrc)curSrc.stop()}catch(e){}
+    try{const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=1;s.buffer=clipBuf[k];s.connect(g);g.connect(ac.destination);s.start();curSrc=s;return}catch(e){}
+  }
+  try{voiceEl.muted=false;voiceEl.src='en/'+k+'.mp3';const p=voiceEl.play();if(p)p.catch(()=>{})}catch(e){}
+  loadClip(k);
+}
+function cue(k,text,fb){if(!$('voiceOn').checked)return;if(hasClip(k)){playClip(k);return}say(text,fb)}
+
+/* ---------- 화면 켜짐 유지 ---------- */
+const vid=$('nsv');let wl=null;
+vid.addEventListener('timeupdate',()=>{if(vid.currentTime>0.5)vid.currentTime=Math.random()*0.3});
+const showAwake=on=>{$('awake').hidden=!on};
+async function keepAwake(on){
+  if(micOn)on=true; // 음성 명령이 켜져 있으면 운동 중이 아니어도 화면 유지
+  if(on&&$('awakeOn').checked){
+    if('wakeLock' in navigator){try{if(!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null;if(!st.running&&!micOn)showAwake(false)})}showAwake(true);return}catch(e){}}
+    try{vid.muted=true;await vid.play();showAwake(true)}catch(e){showAwake(false)}
+  }else{
+    try{if(wl)wl.release()}catch(e){}wl=null;try{vid.pause()}catch(e){}showAwake(false);
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(st.running||micOn))keepAwake(true)});
+$('awakeOn').addEventListener('change',()=>keepAwake(st.running||micOn));
+
+function render(){
+  const ph=st.phase,col=COL[ph];
+  $('phase').textContent=NAME[ph];$('phase').style.color=col;prog.style.stroke=col;
+  $('big').textContent=ph==='done'?'✓':Math.ceil(st.left);
+  $('setno').textContent=ph==='done'?`${cfg.reps}회 모두 마쳤어요`:`${st.rep} / ${cfg.reps}회`;
+  const frac=st.dur?st.left/st.dur:1;prog.style.strokeDashoffset=ph==='done'?0:C*(1-frac);
+  $('dots').innerHTML=Array.from({length:cfg.reps},(_,i)=>{const n=i+1;const c=ph==='done'||n<st.rep||(n===st.rep&&ph==='rest')?'on':(n===st.rep&&ph!=='idle'?'cur':'');return`<i class="${c}"></i>`}).join('');
+  $('startBtn').textContent=ph==='done'?'다시 하기':st.running?'일시정지':(ph==='idle'?'시작':'계속');
+  $('skipBtn').disabled=ph==='idle'||ph==='done';
+}
+function go(phase,sec){st.phase=phase;st.dur=st.left=sec;st.end=performance.now()+sec*1000;lastCnt=-1;
+  cue(phase==='work'?'r'+st.rep:phase,phase==='work'?`Set ${st.rep}`:phase==='rest'?'Rest':'Get ready');}
+function next(){
+  if(st.phase==='prep'){go('work',cfg.work);beep(1100,250);}
+  else if(st.phase==='work'){
+    if(st.rep>=cfg.reps){st.phase='done';st.running=false;clearInterval(tick);beep(1320,200,3);cue('done','Well done');keepAwake(false);setTimeout(stopSilent,3000);render();logRun(cfg.reps);return}
+    if(cfg.rest>0){go('rest',cfg.rest);beep(600,300);}else{st.rep++;go('work',cfg.work);beep(1100,250);}
+  }else if(st.phase==='rest'){st.rep++;go('work',cfg.work);beep(1100,250);}
+  render();
+}
+let lastSec=null;
+function loop(){
+  st.left=Math.max(0,(st.end-performance.now())/1000);
+  const s=Math.ceil(st.left);
+  const voice=$('voiceOn').checked;
+  if(s!==lastSec&&s<=3&&s>0&&st.left<st.dur-.2&&!(voice&&st.phase==='work'))beep(700,90);
+  lastSec=s;
+  if(voice&&st.phase==='work'){
+    const e=Math.floor(st.dur-st.left+1e-6);
+    if(e>0&&e<st.dur&&e%cntEvery===0&&e!==lastCnt){lastCnt=e;cue('n'+e,String(e),()=>beep(900,70))}
+  }
+  if(st.left<=0)next();else render();
+}
+function start(){
+  unlockAudio();
+  if(st.phase==='done')resetRun();
+  if(st.phase==='idle'){st.rep=1;if($('prepOn').checked)go('prep',3);else{go('work',cfg.work);beep(1100,250)}}
+  else st.end=performance.now()+st.left*1000;
+  st.running=true;keepAwake(true);clearInterval(tick);tick=setInterval(loop,100);render();
+}
+function pause(){st.running=false;clearInterval(tick);keepAwake(false);stopSilent();render()}
+function resetRun(){clearInterval(tick);keepAwake(false);stopSilent();st={phase:'idle',rep:1,left:cfg.work,dur:cfg.work,running:false,end:0};render()}
+$('startBtn').addEventListener('click',()=>st.running?pause():start());
+$('skipBtn').addEventListener('click',()=>{if(st.phase!=='idle'&&st.phase!=='done'){next();if(!st.running&&st.phase!=='done'){st.left=st.dur;}}});
+
+/* ---------- 음성 명령 ("시작"이라고 말하면 시작) ---------- */
+let dict=null,micOn=false,lastCmd=0;
+const micBtn=$('micBtn'),micNote=$('micNote');
+const HELP='듣는 중 · "시작" "정지" "계속" "처음으로" 또는 start / stop 이라고 말하세요';
+function setMic(on,msg){const was=micOn;micOn=on;if(was!==on)keepAwake(on||st.running);micBtn.setAttribute('aria-pressed',on);micBtn.textContent=on?'음성 명령 끄기':'음성 명령 켜기';micNote.hidden=!msg;micNote.textContent=msg||''}
+function command(text){
+  const t=String(text||'').toLowerCase().replace(/\s+/g,'');
+  if(!t||performance.now()-lastCmd<2000)return;
+  let act=null;
+  if(/처음|리셋|reset|restart/.test(t))act='reset';
+  else if(/정지|멈춰|멈춤|그만|스톱|stop|pause/.test(t))act='pause';
+  else if(/시작|스타트|start|계속|go|resume/.test(t))act='start';
+  if(!act)return;lastCmd=performance.now();
+  if(act==='start'&&!st.running)start();
+  else if(act==='pause'&&st.running)pause();
+  else if(act==='reset')$('resetBtn').click();
+}
+function listen(fromClick){
+  if(!dict)return;
+  const p=dict.start();
+  if(p&&p.catch)p.catch(e=>{const c=e&&e.code;setMic(false,c==='not_granted'?'마이크 사용이 허용되지 않아 음성 명령을 쓸 수 없습니다.':fromClick?'음성 명령을 시작하지 못했습니다. 다시 눌러 주세요.':'음성 명령이 멈췄습니다. 버튼을 다시 눌러 주세요.');if(c==='not_granted')micBtn.hidden=true});
+}
+if(parent!==window){micBtn.hidden=true;micNote.hidden=false;micNote.textContent='음성 명령은 맨 위 🎤 버튼으로 켭니다. "시작" "정지" "다음" "처음으로"라고 말하세요.'}
+else if(window.claude&&claude.use)claude.use('dictation').then(d=>{
+  if(!d){if(parent!==window)return;micNote.hidden=false;micNote.textContent='음성 명령은 크롬 브라우저나 Claude 데스크톱 앱에서 쓸 수 있습니다.';return}
+  dict=d;micBtn.hidden=parent!==window;if(parent!==window){micNote.hidden=false;micNote.textContent='음성 명령은 맨 위 🎤 버튼으로 켭니다.'}
+  d.onPartial(({text})=>command(text));
+  d.onFinal(({text})=>command(text));
+  d.onState(({state,reason})=>{
+    if(state==='listening'){setMic(true,HELP);return}
+    if(state==='idle'&&micOn){
+      if(reason==='viewer_stopped'||reason==='hidden'||reason==='not_granted'){setMic(false,reason==='hidden'?'화면을 벗어나 음성 명령이 꺼졌습니다. 다시 켜 주세요.':'');return}
+      setTimeout(()=>{if(micOn)listen(false)},300); // 말이 끊겨도 계속 듣기
+    }
+  });
+}).catch(()=>{});
+micBtn.addEventListener('click',()=>{
+  if(!dict)return;
+  if(micOn){setMic(false,'');try{dict.stop()}catch(e){}return}
+  listen(true);micOn=true;  // start()를 클릭 안에서 바로 호출
+  keepAwake(true);           // 클릭 안에서 화면 켜짐 유지 시작
+  unlockAudio();             // 음성으로 시작해도 소리가 나도록 미리 잠금 해제
+});
+
+$('resetBtn').addEventListener('click',()=>{
+  if(st.phase==='work'||st.phase==='rest'){const n=st.phase==='rest'?st.rep:st.rep-1;if(n>0)logRun(n)}
+  resetRun();
+});
+
+/* ---------- 사용 기록 & 캘린더 ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const keyOf=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let LOG={},store='local',db=null,uid=null,q=Promise.resolve(),lastDel=null;
+try{LOG=JSON.parse(localStorage.getItem('stretchLog')||'{}')||{}}catch(e){LOG={}}
+const saveLocal=()=>{try{localStorage.setItem('stretchLog',JSON.stringify(LOG))}catch(e){}};
+const setSync=t=>{$('sync').textContent=t};
+let view=new Date();view.setDate(1);let selKey=keyOf(new Date());
+
+function logRun(done){
+  const now=new Date();
+  const r={id:now.getTime().toString(36)+Math.random().toString(36).slice(2,5),at:`${pad(now.getHours())}:${pad(now.getMinutes())}`,work:cfg.work,reps:cfg.reps,rest:cfg.rest,done,full:done>=cfg.reps};
+  const k=keyOf(now);
+  LOG[k]=[...(LOG[k]||[]),r];selKey=k;view=new Date(now.getFullYear(),now.getMonth(),1);renderCal();
+  write(k,items=>[...items.filter(x=>x.id!==r.id),r]);
+}
+function removeRec(k,id){
+  const it=(LOG[k]||[]).find(x=>x.id===id);if(!it)return;
+  lastDel={k,it};LOG[k]=LOG[k].filter(x=>x.id!==id);if(!LOG[k].length)delete LOG[k];renderCal();
+  write(k,items=>items.filter(x=>x.id!==id));
+}
+function undoDel(){
+  if(!lastDel)return;const{k,it}=lastDel;lastDel=null;
+  LOG[k]=[...(LOG[k]||[]),it].sort((a,b)=>a.at.localeCompare(b.at));renderCal();
+  write(k,items=>[...items.filter(x=>x.id!==it.id),it].sort((a,b)=>a.at.localeCompare(b.at)));
+}
+function write(k,fn){
+  if(store!=='db'){saveLocal();return}
+  q=q.then(async()=>{
+    try{
+      const ref=db.doc(`data/users/${uid}/${k}`);const s=await ref.get();
+      const cur=s.exists&&Array.isArray((s.data()||{}).items)?[...s.data().items]:[];
+      const items=fn(cur);
+      if(items.length)await ref.set({date:k,items});else if(s.exists)await ref.delete();
+    }catch(e){setSync('계정 저장에 실패했습니다. 이 브라우저에 임시 저장했습니다.');saveLocal()}
+  });
+}
+async function initDb(){
+  try{
+    const[d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
+    if(!d||!u){setSync('이 브라우저에만 저장됩니다.');return}
+    const id=await u.id();if(!id){setSync('이 브라우저에만 저장됩니다.');return}
+    db=d;uid=id;
+    const t=setTimeout(()=>setSync('계정 기록을 불러오는 데 시간이 걸리고 있습니다…'),10000);
+    db.collection('data/users/'+uid).onSnapshot(snap=>{
+      clearTimeout(t);
+      const m={};for(const s of snap.docs){const v=s.data()||{};const k=v.date||s.id;if(Array.isArray(v.items)&&/^\d{4}-\d\d-\d\d$/.test(k))m[k]=v.items.slice()}
+      const cached=snap.metadata&&snap.metadata.fromCache;
+      if(store!=='db'&&!cached){
+        store='db';
+        // 이 브라우저에만 있던 기록을 계정으로 옮김
+        for(const[k,items]of Object.entries(LOG)){const have=new Set((m[k]||[]).map(x=>x.id));const add=items.filter(x=>!have.has(x.id));if(add.length){m[k]=[...(m[k]||[]),...add];write(k,cur=>{const h=new Set(cur.map(x=>x.id));return[...cur,...add.filter(x=>!h.has(x.id))]})}}
+        try{localStorage.removeItem('stretchLog')}catch(e){}
+      }
+      if(store==='db'||Object.keys(m).length){LOG=m;renderCal()}
+      setSync('계정에 저장됩니다. 다른 기기에서 열어도 같은 기록이 보입니다.');
+    },()=>{clearTimeout(t);store='local';setSync('계정 저장소를 쓸 수 없어 이 브라우저에만 저장됩니다.')});
+  }catch(e){setSync('이 브라우저에만 저장됩니다.')}
+}
+
+function renderCal(){try{localStorage.setItem('an-stretch-mirror',JSON.stringify(LOG))}catch(e){}
+  const y=view.getFullYear(),m=view.getMonth(),today=keyOf(new Date());
+  $('mon').textContent=`${y}년 ${m+1}월`;
+  const first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();
+  let h='';for(let i=0;i<first;i++)h+='<div></div>';
+  let mDays=0,mSec=0;
+  for(let d=1;d<=days;d++){
+    const k=`${y}-${pad(m+1)}-${pad(d)}`,it=LOG[k]||[];
+    const sec=it.reduce((a,r)=>a+(+r.work||0)*(+r.done||0),0);
+    if(it.length){mDays++;mSec+=sec}
+    const lv=!it.length?'':it.length>=3?'l3':it.length===2?'l2':'l1';
+    const sun=(first+d-1)%7===0?' sun':'';
+    h+=`<button class="day ${lv}${sun}${k===today?' is-today':''}${k===selKey?' sel':''}" data-k="${k}" aria-label="${m+1}월 ${d}일, ${it.length}회 기록"><span class="n">${d}</span><span class="c">${it.length?it.length+'회':''}</span></button>`;
+  }
+  $('cal').innerHTML=h;
+  $('sDays').textContent=mDays;$('sMin').textContent=Math.round(mSec/60);
+  let s=0,c=new Date();if(!LOG[keyOf(c)])c.setDate(c.getDate()-1);
+  while(LOG[keyOf(c)]){s++;c.setDate(c.getDate()-1)}
+  $('sStreak').textContent=s;
+  renderDay();
+}
+function renderDay(){
+  const[y,m,d]=selKey.split('-').map(Number),it=LOG[selKey]||[];
+  const wd='일월화수목금토'[new Date(y,m-1,d).getDay()];
+  const sec=it.reduce((a,r)=>a+(+r.work||0)*(+r.done||0),0);
+  let h=`<h3>${m}월 ${d}일 (${wd})</h3><p class="sum">${it.length?`${it.length}번 운동 · 스트레칭 ${Math.floor(sec/60)}분 ${sec%60}초`:'기록 없음'}</p>`;
+  h+=it.length?it.map(r=>`<div class="rec"><time>${esc(r.at)}</time><div class="d">${esc(r.work)}초 × ${esc(r.done)}/${esc(r.reps)}회 · 간격 ${esc(r.rest)}초${r.full?'<span class="tag ok">완료</span>':'<span class="tag part">중단</span>'}</div><button class="del" data-id="${esc(r.id)}" aria-label="${esc(r.at)} 기록 삭제">✕</button></div>`).join('')
+    :'<div class="empty">이 날은 운동 기록이 없습니다. 타이머를 끝까지 마치거나, 중간에 ‘처음으로’를 누르면 한 회 이상 한 만큼 자동으로 기록됩니다.</div>';
+  if(lastDel)h+=`<button class="undo" id="undo">방금 지운 기록 되돌리기</button>`;
+  $('dayp').innerHTML=h;
+}
+$('cal').addEventListener('click',e=>{const b=e.target.closest('.day');if(b){selKey=b.dataset.k;lastDel=null;renderCal()}});
+$('dayp').addEventListener('click',e=>{const b=e.target.closest('.del');if(b)removeRec(selKey,b.dataset.id);else if(e.target.id==='undo')undoDel()});
+$('prevM').addEventListener('click',()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal()});
+$('nextM').addEventListener('click',()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal()});
+$('toM').addEventListener('click',()=>{const n=new Date();view=new Date(n.getFullYear(),n.getMonth(),1);selKey=keyOf(n);renderCal()});
+renderCal();
+if(window.claude&&claude.use)initDb();else setSync('이 브라우저에만 저장됩니다.');
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'&&e.target.tagName!=='BUTTON'){e.preventDefault();st.running?pause():start()}});
+renderSettings();resetRun();
+}
+</script>
+</body>
+</html>

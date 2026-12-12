@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AN 헬스</title>
+<meta name="claude:search" content="로잉머신 스트로크 카운터, 러닝 기록기, 스트레칭 타이머를 탭 하나로 묶은 개인 운동 앱입니다. 로잉 탭은 호랑이와 늑대 라이벌 경주와 한강 항로, 스트레칭 탭은 초·횟수·간격을 정하는 음성 안내 타이머, 러닝 탭은 치타와 타조가 도는 400m 트랙과 페이스 계산, 통합 기록 탭은 세 운동의 거리·시간·횟수을 날짜별로 모아 보여 줍니다. 파란 헬스 앱 스타일의 상단 탭 막대. 운동 기록장, 피트니스 트래커.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+/* VOICE: 헬스 앱의 홈처럼 차분하고 숫자가 주인공
+   IDEA: 휴대폰 운동 앱의 하단 탭이 위로 올라온 형태 — 탭 하나에 운동 하나
+   PICTURE: 통합 기록 탭의 14일 쌓은 막대(로잉 파랑 · 러닝 코랄)
+   COLOUR/TYPE: 옅은 하늘 바탕, 짙은 파랑 탭 막대, 로잉 #0a7cff · 러닝 #f06a4f / Pretendard
+   LAYOUT: 고정 탭 막대 → 선택한 탭이 화면 나머지를 채움 */
+:root{color-scheme:light dark;--bg:light-dark(#eaf2fc,#06101f);--card:light-dark(#fff,#0f1d35);--ink:light-dark(#0b1b33,#eaf2ff);--mut:light-dark(#6a7a93,#8fa3c2);--line:light-dark(#e1eaf6,#1d3050);--row:#0a7cff;--run:#f06a4f;--str:#16a865;--bar:#1450b8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.num{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+button{font:inherit}
+button:focus-visible{outline:3px solid #9fd4ff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.tb{flex:none;background:linear-gradient(140deg,#2f86f2,var(--bar) 70%);color:#fff;padding:10px max(3vw,10px) 8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tb h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.tabs{display:flex;gap:4px;background:rgba(255,255,255,.16);border-radius:999px;padding:4px;margin-left:auto}
+.tabs button{border:0;border-radius:999px;min-height:40px;padding:0 16px;background:none;color:rgba(255,255,255,.85);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:#fff;color:var(--bar)}
+.tabs i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+@media(max-width:520px){.tb h1{font-size:17px}.tabs{margin-left:0;width:100%}.tabs button{flex:1;padding:0 4px;font-size:13px}.tabs i{display:none}}
+.mic{flex:none;border:0;border-radius:999px;min-height:40px;padding:0 14px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.mic[aria-pressed=true]{background:#fff;color:#d93a1f;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,255,255,.25)}}
+.vbar{flex:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#0c3a8c;color:#fff;padding:6px max(3vw,10px);font-size:14px}
+.vbar[hidden]{display:none}.vbar b{font-weight:700}.vbar .h{color:rgba(255,255,255,.75);font-size:13px}
+.vt{position:fixed;left:50%;top:45%;font-size:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;white-space:nowrap}.vt.on{opacity:1}
+@media(max-width:520px){.tb h1{margin-right:auto}}
+.note{flex:none;font-size:13px;color:var(--mut);background:var(--card);padding:6px max(3vw,10px);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.note button{margin-left:auto;flex:none;white-space:nowrap;border:0;background:none;color:var(--mut);min-height:32px;cursor:pointer;font-size:13px}
+.note[hidden]{display:none}
+.pane{flex:1;min-height:0;position:relative}
+.pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.pane>[hidden]{display:none}
+</style>
+<header class="tb">
+ <h1>AN 헬스</h1>
+ <button id="mic" class="mic" aria-pressed="false" hidden>🎤 음성</button>
+ <nav class="tabs" role="tablist" aria-label="운동 선택">
+  <button role="tab" id="t-row" aria-selected="true" data-k="row"><i style="background:#9fd4ff"></i>로잉</button>
+  <button role="tab" id="t-run" aria-selected="false" data-k="run"><i style="background:#ffb4a3"></i>러닝</button>
+  <button role="tab" id="t-str" aria-selected="false" data-k="str"><i style="background:#b9f0c9"></i>스트레칭</button>
+  <button role="tab" id="t-sum" aria-selected="false" data-k="sum">통합 기록</button>
+ </nav>
+</header>
+<div class="vbar" id="vbar" hidden><b id="vheard">듣는 중…</b><span class="h" id="vhelp"></span></div>
+<div class="vt" id="vt"></div>
+<p class="note" id="mnote" hidden><span id="mtxt"></span><button id="mx" aria-label="안내 닫기">닫기</button></p>
+
+<style>
+#sum{overflow-y:auto;height:100%;padding:18px max(4vw,14px) 40px}
+.w{max-width:980px;margin:0 auto}
+.card{background:var(--card);border-radius:24px;padding:18px 20px}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kp .card b{display:block;font-size:14px;color:var(--mut);font-weight:600}
+.kp .num{font-size:clamp(24px,4.5vw,34px)}
+.kp small{display:block;color:var(--mut);font-size:13px}
+@media(max-width:700px){.kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+h2{font-size:19px;margin:0 0 12px}
+.sec{margin-top:12px}
+.lg{display:flex;gap:14px;font-size:14px;color:var(--mut);margin:-4px 0 12px;flex-wrap:wrap}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.chart{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;align-items:end;height:180px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:2px}
+.col span{display:block;border-radius:5px 5px 2px 2px;min-height:0}
+.dl{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;font-size:11px;color:var(--mut);text-align:center;margin-top:6px}
+@media(max-width:520px){.dl span:nth-child(odd){visibility:hidden}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--mut);font-weight:500;font-size:13px;border-bottom:1px solid var(--line);padding:8px 6px}
+td{padding:10px 6px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}
+td:first-child{white-space:nowrap}td .sm{display:block;color:var(--mut);font-size:12px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;white-space:nowrap;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;color:#fff}
+.empty{color:var(--mut);margin:0}
+.scroll{overflow-x:auto}
+.foot{color:var(--mut);font-size:13px;margin:12px 4px 0}
+</style>
+<main class="pane">
+ <iframe id="row" src="row.html" title="로잉" allow="microphone; geolocation; screen-wake-lock; autoplay"></iframe>
+ <iframe id="run" title="러닝" hidden allow="microphone; geolocation; screen-wake-lock"></iframe>
+ <iframe id="str" title="스트레칭" hidden allow="microphone; screen-wake-lock; autoplay"></iframe>
+ <section id="sum" hidden aria-label="통합 기록">
+  <div class="w">
+   <div class="kp" id="kp"></div>
+   <div class="card sec"><h2>최근 14일 운동 거리</h2>
+    <div class="lg"><span><i style="background:var(--row)"></i>로잉</span><span><i style="background:var(--run)"></i>러닝</span><span id="mx14"></span></div>
+    <div class="chart" id="ch"></div><div class="dl" id="dl"></div></div>
+   <div class="card sec"><h2>날짜별 기록</h2><div class="scroll"><table><thead><tr><th>날짜</th><th>운동</th><th class="r">거리</th><th class="r">시간</th><th class="r">페이스</th></tr></thead><tbody id="tb"></tbody></table></div></div>
+   <p class="foot">로잉은 하루 합계, 러닝·스트레칭은 회차별로 보입니다. 스트레칭은 거리 막대에 들어가지 않고 시간·횟수에만 더해집니다. 기록 삭제·수정은 각 탭의 기록 화면에서 합니다.</p>
+  </div>
+ </section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const dk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h?h+':'+pad(m):m)+':'+pad(s%60)};
+const fP=(sec,km)=>km<0.01?'—':Math.floor(sec/km/60)+"'"+pad(Math.round(sec/km%60))+'"/km';
+const get=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}};
+const inClaude=!/github\.io$/.test(location.hostname);
+const MSG={row:'이 화면에서는 노 젓는 소리로 자동 카운트가 되지 않습니다. 🎤 음성을 켜고 "하나"라고 말하거나 "+1 수동"을 누르세요. 소리 카운트는 hokiahn-hub.github.io/acean7/an/ 주소에서 됩니다.',
+ run:'이 화면에서는 위치(GPS)가 막혀 있습니다. 트레드밀 모드로 재거나, 달린 뒤 "직접 추가"로 기록하세요.'};
+const shut=new Set();try{for(const k of JSON.parse(localStorage.getItem('an-note-off')||'[]'))shut.add(k)}catch(e){}
+
+function theme(f){try{const t=document.documentElement.dataset.theme,d=f.contentDocument;if(!d||!d.documentElement)return;
+ if(t)d.documentElement.dataset.theme=t;else delete d.documentElement.dataset.theme;
+ d.documentElement.style.colorScheme=t||''}catch(e){}}
+for(const id of['row','run','str'])$(id).addEventListener('load',()=>theme($(id)));
+new MutationObserver(()=>{theme($('row'));theme($('run'));theme($('str'))}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+let cur='row';
+function show(k){
+ cur=k;
+ for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-selected',b.dataset.k===k);
+ $('row').hidden=k!=='row';$('run').hidden=k!=='run';$('str').hidden=k!=='str';$('sum').hidden=k!=='sum';
+ if(k==='run'&&!$('run').getAttribute('src'))$('run').src='run.html';
+ if(k==='str'&&!$('str').getAttribute('src'))$('str').src='str.html';
+ if(k==='sum')render();
+ const n=inClaude&&MSG[k]&&!shut.has(k);$('mnote').hidden=!n;if(n)$('mtxt').textContent=MSG[k];
+ if(micOn)$('vhelp').textContent='말하기: '+HELP[k];
+ if(location.hash!=='#'+k)history.replaceState(null,'','#'+k);
+ try{localStorage.setItem('an-tab',k)}catch(e){}
+}
+$('mx').onclick=()=>{shut.add(cur);try{localStorage.setItem('an-note-off',JSON.stringify([...shut]))}catch(e){}$('mnote').hidden=true};
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)});
+document.querySelector('.tabs').addEventListener('keydown',e=>{const ks=['row','run','str','sum'],i=ks.indexOf(cur);
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const n=ks[(i+(e.key==='ArrowRight'?1:3))%4];show(n);$('t-'+n).focus()}});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['row','run','str','sum'].includes(h)&&h!==cur)show(h)});
+
+function render(){
+ const R=get('row-log',{days:{}}).days||{},N=get('run-log-v1',[]);
+ const rows=[];
+ for(const [d,v] of Object.entries(R))if(v&&(v.m>0||v.n>0))rows.push({d,k:'row',km:(v.m||0)/1000,sec:v.t||0,n:v.n||0,spd:v.v||0});
+ for(const r of N)if(r&&r.date)rows.push({d:r.date,k:'run',km:+r.km||0,sec:+r.sec||0,mode:r.mode,at:r.at||0});
+ const S=get('an-stretch-mirror',null)||get('stretchLog',{});
+ for(const [d,arr] of Object.entries(S||{}))if(Array.isArray(arr))for(const x of arr)if(x&&x.done>0)rows.push({d,k:'str',km:0,sec:(+x.work||0)*x.done+(+x.rest||0)*Math.max(0,x.done-1),done:x.done,reps:x.reps,work:x.work,tm:x.at||''});
+ rows.sort((a,b)=>b.d.localeCompare(a.d)||(b.at||0)-(a.at||0));
+ const now=new Date(),mon=dk(now).slice(0,7),wk=new Date(now);wk.setDate(now.getDate()-6);const w0=dk(wk);
+ const sum=f=>rows.filter(f).reduce((a,r)=>(a.km+=r.km,a.sec+=r.sec,a),{km:0,sec:0});
+ const W=sum(r=>r.d>=w0),M=sum(r=>r.d.startsWith(mon)),Rw=sum(r=>r.k==='row'),Ru=sum(r=>r.k==='run'),St=rows.filter(r=>r.k==='str'),Sw=St.filter(r=>r.d>=w0);
+ const days=new Set(rows.map(r=>r.d));let st=0;for(let i=0;i<400;i++){const x=new Date();x.setDate(x.getDate()-i);if(days.has(dk(x)))st++;else if(i>0)break}
+ const card=(t,v,s)=>`<div class="card"><b>${t}</b><span class="num">${v}</span><small>${s}</small></div>`;
+ $('kp').innerHTML=card('최근 7일',W.km.toFixed(1)+' km',fT(W.sec)+' 운동')+card('이번 달',M.km.toFixed(1)+' km',fT(M.sec)+' 운동')+
+  card('누적 로잉 · 러닝',Rw.km.toFixed(1)+' · '+Ru.km.toFixed(1)+' km',fT(Rw.sec+Ru.sec)+' 운동')+card('스트레칭 (7일)',Sw.length+'회',fT(Sw.reduce((a,r)=>a+r.sec,0))+' · 누적 '+St.length+'회')+card('연속 운동',st+'일',days.size+'일 운동함');
+ const d14=[...Array(14)].map((_,i)=>{const x=new Date();x.setDate(x.getDate()-13+i);const k=dk(x);
+  return{k,row:rows.filter(r=>r.d===k&&r.k==='row').reduce((a,r)=>a+r.km,0),run:rows.filter(r=>r.d===k&&r.k==='run').reduce((a,r)=>a+r.km,0)}});
+ const mx=Math.max(1,...d14.map(x=>x.row+x.run));
+ $('mx14').textContent='최고 '+mx.toFixed(1)+' km/일';
+ $('ch').innerHTML=d14.map(x=>`<div class="col" title="${x.k} 로잉 ${x.row.toFixed(2)}km · 러닝 ${x.run.toFixed(2)}km"><span style="height:${(x.run/mx*100).toFixed(1)}%;background:var(--run)"></span><span style="height:${(x.row/mx*100).toFixed(1)}%;background:var(--row)"></span></div>`).join('');
+ $('dl').innerHTML=d14.map(x=>`<span>${+x.k.slice(8)}</span>`).join('');
+ $('tb').innerHTML=rows.length?rows.slice(0,120).map(r=>`<tr><td>${esc(r.d.slice(2).replace(/-/g,'.'))}</td><td><span class="tag" style="background:var(--${r.k})">${{row:'로잉',run:'러닝',str:'스트레칭'}[r.k]}</span>${r.k==='run'&&r.mode?`<span class="sm">${esc(r.mode)}</span>`:r.k==='str'?`<span class="sm">${esc(r.work)}초 × ${esc(r.done)}/${esc(r.reps)}회</span>`:r.n?`<span class="sm">${r.n}회</span>`:''}</td><td class="r">${r.k==='str'?'—':r.km.toFixed(2)+' km'}</td><td class="r">${fT(r.sec)}</td><td class="r">${r.k==='run'?fP(r.sec,r.km):r.k==='str'?'—':(r.sec>0?(r.km/(r.sec/3600)).toFixed(1)+' km/h':'—')}</td></tr>`).join('')
+  :'<tr><td colspan="5"><p class="empty">아직 기록이 없습니다. 로잉이나 러닝 탭에서 운동을 시작해 보세요.</p></td></tr>';
+}
+
+/* ===== 음성 명령: 탭 이동 + 각 운동의 버튼을 대신 누름 ===== */
+const HELP={row:'"시작" "정지" "하나" "초기화"',run:'"시작" "정지" "랩" "저장" "빠르게" "느리게" "초기화"',str:'"시작" "정지" "다음" "처음으로"',sum:'"로잉" "러닝" "스트레칭"으로 이동'};
+let dict=null,micOn=false,lastAt=0,lastKey='';
+const vt=$('vt');let vtT=0;const say=m=>{vt.textContent=m;vt.classList.add('on');clearTimeout(vtT);vtT=setTimeout(()=>vt.classList.remove('on'),1600)};
+function fdoc(k){try{return $(k).contentDocument}catch(e){return null}}
+function press(k,id,n=1){const d=fdoc(k),b=d&&d.getElementById(id);if(!b||b.disabled)return false;for(let i=0;i<n;i++)b.click();return true}
+function label(k,id){const d=fdoc(k),b=d&&d.getElementById(id);return b?b.textContent:''}
+function act(k,a){
+ if(k==='row'){
+  const on=/정지/.test(label('row','start'));
+  if(a==='start')return on?'이미 진행 중':press('row','start')?'로잉 시작':'';
+  if(a==='stop')return on&&press('row','start')?'로잉 정지':'';
+  if(a==='plus')return press('row','tap')?'+1':'';
+  if(a==='reset')return press('row','reset')?'로잉 초기화':'';
+ }
+ if(k==='run'){
+  const t=label('run','bGo');
+  if(a==='start')return /일시정지/.test(t)?'이미 달리는 중':press('run','bGo')?'러닝 '+(t==='계속'?'계속':'시작'):'';
+  if(a==='stop')return /일시정지/.test(t)&&press('run','bGo')?'러닝 일시정지':'';
+  if(a==='lap')return press('run','bLap')?'랩 기록':'';
+  if(a==='save')return press('run','bEnd')?'종료 · 저장':'';
+  if(a==='reset')return press('run','bRst',2)?'러닝 초기화':'';
+  if(a==='up')return press('run','sUp')?'속도 +0.5':'';
+  if(a==='down')return press('run','sDn')?'속도 −0.5':'';
+ }
+ if(k==='str'){
+  const t=label('str','startBtn');
+  if(a==='start')return t==='일시정지'?'이미 진행 중':press('str','startBtn')?'스트레칭 '+(t==='계속'?'계속':'시작'):'';
+  if(a==='stop')return t==='일시정지'&&press('str','startBtn')?'스트레칭 일시정지':'';
+  if(a==='skip')return press('str','skipBtn')?'다음으로':'';
+  if(a==='reset')return press('str','resetBtn')?'처음으로':'';
+ }
+ return '';
+}
+function command(text,fin){
+ const t=String(text||'').toLowerCase().replace(/[\s.,!?]+/g,'');if(!t)return;
+ let tab=null,a=null;
+ if(/스트레칭|stretch/.test(t))tab='str';else if(/러닝|런닝|달리기|running/.test(t))tab='run';else if(/로잉|노잉|rowing/.test(t))tab='row';else if(/통합|기록보|전체기록/.test(t))tab='sum';
+ if(/처음|초기화|리셋|reset/.test(t))a='reset';
+ else if(/정지|멈춰|멈춤|그만|스톱|stop|pause/.test(t))a='stop';
+ else if(/시작|스타트|출발|계속|start|resume|go$/.test(t))a='start';
+ else if(/랩|lap/.test(t))a='lap';
+ else if(/저장|종료|끝내|save/.test(t))a='save';
+ else if(/다음|건너|스킵|skip|next/.test(t))a='skip';
+ else if(/빠르게|올려|faster/.test(t))a='up';
+ else if(/느리게|내려|slower/.test(t))a='down';
+ else if(/^(하나|플러스|추가|원|one|plus)+$/.test(t))a='plus';
+ if(!tab&&!a)return;
+ if(a==='plus'){if(!fin)return;const n=Math.max(1,(t.match(/하나|플러스|추가|one|plus/g)||[]).length);let m='';for(let i=0;i<n;i++)m=act(tab||cur,'plus')||m;if(m)say(n>1?'+'+n:m);return}
+ const key=(tab||'')+'|'+(a||''),now=performance.now();
+ if(key===lastKey&&now-lastAt<2500)return;
+ if(now-lastAt<700)return;
+ lastKey=key;lastAt=now;
+ const run=()=>{if(!a){say(({row:'로잉',run:'러닝',str:'스트레칭',sum:'통합 기록'})[tab]);return}
+  const m=act(tab||cur,a);if(m)say(m)};
+ if(tab&&tab!==cur){show(tab);if(a)setTimeout(run,900);else run()}else run();
+}
+function setMic(on,msg){micOn=on;$('mic').setAttribute('aria-pressed',on);$('mic').textContent=on?'🎤 듣는 중':'🎤 음성';$('vbar').hidden=!on&&!msg;if(msg){$('vheard').textContent=msg;$('vhelp').textContent=''}else if(on){$('vheard').textContent='듣는 중…';$('vhelp').textContent='말하기: '+HELP[cur]}}
+function listen(fromClick){if(!dict)return;const p=dict.start();if(p&&p.catch)p.catch(e=>{const c=e&&e.code;setMic(false,c==='not_granted'?'마이크 사용이 허용되지 않아 음성 명령을 쓸 수 없습니다.':fromClick?'음성 명령을 시작하지 못했습니다. 다시 눌러 주세요.':'음성 명령이 멈췄습니다. 🎤를 다시 눌러 주세요.');if(c==='not_granted')$('mic').hidden=true})}
+/* Claude 밖(GitHub 주소 등)에서는 브라우저 음성 인식으로 같은 명령을 받음 */
+function srDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+ let r=null,P=()=>{},F=()=>{},S=()=>{},reason='ended';
+ return{start(){return new Promise((ok,no)=>{try{r=new SR();r.lang='ko-KR';r.continuous=true;r.interimResults=true;reason='ended';
+   r.onstart=()=>{S({state:'listening'});ok()};
+   r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;(e.results[i].isFinal?F:P)({text:t})}};
+   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){reason='not_granted';no({code:'not_granted'})}};
+   r.onend=()=>S({state:'idle',reason});r.start()}catch(e){no(e)}})},
+  stop(){reason='viewer_stopped';try{r&&r.stop()}catch(e){}return Promise.resolve()},
+  onPartial(f){P=f},onFinal(f){F=f},onState(f){S=f}}}
+function wire(d){
+ if(!d)return;dict=d;$('mic').hidden=false;
+
+ d.onPartial(({text})=>{if(micOn){$('vheard').textContent='“'+text+'”';command(text,false)}});
+ d.onFinal(({text})=>{if(micOn){$('vheard').textContent='“'+text+'”';command(text,true)}});
+ d.onState(({state,reason})=>{
+  if(state==='listening'){setMic(true);return}
+  if(state==='idle'&&micOn){
+   if(reason==='viewer_stopped'||reason==='hidden'||reason==='not_granted'){setMic(false,reason==='hidden'?'화면을 벗어나 음성 명령이 꺼졌습니다. 🎤를 다시 눌러 주세요.':'');return}
+   setTimeout(()=>{if(micOn)listen(false)},300);
+  }
+ });
+}
+let usedClaude=false;
+if(window.claude&&claude.use)claude.use('dictation').then(d=>{if(d){usedClaude=true;wire(d)}else wire(srDict())}).catch(()=>wire(srDict()));
+else wire(srDict());
+let paused=false;
+window.anVoice={pause(){if(micOn&&dict){paused=true;setMic(false,'');$('vbar').hidden=true;try{dict.stop()}catch(e){}}},resume(){if(paused&&dict){paused=false;say('🎤 다시 듣는 중');listen(false);micOn=true}}};
+$('mic').addEventListener('click',()=>{if(!dict)return;if(micOn){setMic(false,'');$('vbar').hidden=true;try{dict.stop()}catch(e){}return}listen(true);micOn=true});
+addEventListener('storage',()=>{if(cur==='sum')render()});
+setInterval(()=>{if(cur==='sum')render()},5000);
+
+let k0=location.hash.slice(1);if(!['row','run','str','sum'].includes(k0)){try{k0=localStorage.getItem('an-tab')}catch(e){}}
+show(['row','run','str','sum'].includes(k0)?k0:'row');
+}
+</script>
+</body>
+</html>
