@@ -41,7 +41,7 @@ button:focus-visible{outline:3px solid #9fd4ff;outline-offset:2px}
 @media(max-width:520px){.tb h1{margin-right:auto}}
 .note{flex:none;font-size:13px;color:var(--mut);background:var(--card);padding:6px max(3vw,10px);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
 .note button{margin-left:auto;flex:none;white-space:nowrap;border:0;background:none;color:var(--mut);min-height:32px;cursor:pointer;font-size:13px}
-.note[hidden]{display:none}
+.note[hidden]{display:none}.note a{color:var(--row);font-weight:700}
 .pane{flex:1;min-height:0;position:relative}
 .pane iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
 .pane>[hidden]{display:none}
@@ -113,7 +113,7 @@ const fT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);
 const fP=(sec,km)=>km<0.01?'—':Math.floor(sec/km/60)+"'"+pad(Math.round(sec/km%60))+'"/km';
 const get=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}};
 const inClaude=!/github\.io$/.test(location.hostname);
-const MSG={row:'이 화면에서는 노 젓는 소리로 자동 카운트가 되지 않습니다. 🎤 음성을 켜고 "하나"라고 말하거나 "+1 수동"을 누르세요. 소리 카운트는 hokiahn-hub.github.io/acean7/an/ 주소에서 됩니다.',
+const MSG={row:'이 앱에서는 마이크가 막혀 있어 노 젓는 소리로 세지 못합니다. <a href="https://hokiahn-hub.github.io/acean7/an/" target="_blank" rel="noopener">휴대폰 브라우저에서 열기</a>를 누르면 소리로 자동 카운트됩니다.',
  run:'이 화면에서는 위치(GPS)가 막혀 있습니다. 트레드밀 모드로 재거나, 달린 뒤 "직접 추가"로 기록하세요.'};
 const shut=new Set();try{for(const k of JSON.parse(localStorage.getItem('an-note-off')||'[]'))shut.add(k)}catch(e){}
 
@@ -123,7 +123,9 @@ function theme(f){try{const t=document.documentElement.dataset.theme,d=f.content
 for(const id of['row','run','str'])$(id).addEventListener('load',()=>theme($(id)));
 new MutationObserver(()=>{theme($('row'));theme($('run'));theme($('str'))}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
-let cur='row';
+let cur='row',noMic=false;
+window.anNoMic=()=>{if(!noMic){noMic=true;if(cur==='row')show('row')}};
+if(window.claude&&claude.use)claude.use('permissions').then(async p=>{if(p&&p.state&&await p.state('microphone')==='unavailable')anNoMic()}).catch(()=>{});
 function show(k){
  cur=k;
  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-selected',b.dataset.k===k);
@@ -131,12 +133,12 @@ function show(k){
  if(k==='run'&&!$('run').getAttribute('src'))$('run').src='run.html';
  if(k==='str'&&!$('str').getAttribute('src'))$('str').src='str.html';
  if(k==='sum')render();
- const n=inClaude&&MSG[k]&&!shut.has(k);$('mnote').hidden=!n;if(n)$('mtxt').textContent=MSG[k];
+ const n=inClaude&&MSG[k]&&!shut.has(k==='row'?'row2':k)&&(k!=='row'||noMic);$('mnote').hidden=!n;if(n)$('mtxt').innerHTML=MSG[k];
  if(micOn)$('vhelp').textContent='말하기: '+HELP[k];
  if(location.hash!=='#'+k)history.replaceState(null,'','#'+k);
  try{localStorage.setItem('an-tab',k)}catch(e){}
 }
-$('mx').onclick=()=>{shut.add(cur);try{localStorage.setItem('an-note-off',JSON.stringify([...shut]))}catch(e){}$('mnote').hidden=true};
+$('mx').onclick=()=>{shut.add(cur==='row'?'row2':cur);try{localStorage.setItem('an-note-off',JSON.stringify([...shut]))}catch(e){}$('mnote').hidden=true};
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)});
 document.querySelector('.tabs').addEventListener('keydown',e=>{const ks=['row','run','str','sum'],i=ks.indexOf(cur);
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const n=ks[(i+(e.key==='ArrowRight'?1:3))%4];show(n);$('t-'+n).focus()}});

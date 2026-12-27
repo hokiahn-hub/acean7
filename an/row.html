@@ -158,7 +158,7 @@ input[type=range]{width:100%}input[type=number]{width:100%;font-size:16px;paddin
 <script>
 {
 const $=id=>document.getElementById(id);
-let ctx,an,buf,stream,run=false,count=0,base=0.01,last=0,above=false,t0=0,strokes=[],raf;
+let ctx,an,buf,stream,run=false,count=0,base=0.01,last=0,above=false,t0=0,strokes=[],raf,env=0,peak=0,low=1,lt=0,warm=0;
 const S={sens:2.5,gap:1.4};
 try{const s=JSON.parse(localStorage.getItem('row-set')||'{}');for(const k of['sens','gap'])if(s[k])$(k).value=s[k];if(s.goal)$('goal').value=s.goal}catch(e){}
 function syncSet(){S.sens=+$('sens').value;S.gap=+$('gap').value;$('sensO').textContent='×'+S.sens.toFixed(1);$('gapO').textContent=S.gap.toFixed(1)+'초';
@@ -177,11 +177,14 @@ function add(){
 }
 function loop(){
  if(!an){const now=performance.now(),e=Math.floor((now-t0)/1000);$('time').textContent=Math.floor(e/60)+':'+String(e%60).padStart(2,'0');if(now-(strokes.at(-1)||0)>10000)$('spm').textContent='0';raf=requestAnimationFrame(loop);return}
- an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];const rms=Math.sqrt(s/buf.length);
- const thr=base*S.sens,now=performance.now();
- if(!above&&rms>thr&&now-last>S.gap*1000){above=true;last=now;add()}
- else if(above&&rms<thr*0.7)above=false;
- if(!above)base=base*0.995+rms*0.005; base=Math.max(base,0.002);
+ an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];const now=performance.now(),dt=Math.min(.25,(now-lt)/1000);lt=now;
+ // env: 짧게 다듬은 소리 크기 · base: 바닥 소음(내려갈 땐 빨리, 올라갈 땐 천천히). 플라이휠이 계속 울려도 바닥이 따라 올라가 멈추지 않음
+ env+=(Math.sqrt(s/buf.length)-env)*(1-Math.exp(-dt/.1));const rms=env;
+ base+=(env-base)*(1-Math.exp(-dt/(env<base||now-warm<1000?.2:3)));base=Math.max(base,.0015);
+ const thr=Math.max(base*(1+(S.sens-1)*.35),.002*S.sens);
+ if(above){peak=Math.max(peak,env);if(env<thr*.9||env<peak*.75)above=false}
+ else if(env>thr&&now-warm>1000&&now-last>S.gap*1000&&env>low*1.15){above=true;peak=env;last=now;low=env;add()}
+ if(!above)low=Math.min(low,env);
  const scale=v=>Math.min(100,Math.sqrt(v/(thr*2))*100*0.7071*1.0);
  $('lv').style.width=scale(rms)+'%';$('th').style.left=scale(thr)+'%';
  const e=Math.floor((now-t0)/1000);$('time').textContent=Math.floor(e/60)+':'+String(e%60).padStart(2,'0');
@@ -190,12 +193,28 @@ function loop(){
 }
 let cdT=null;
 function tone(f,d){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ctx.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+d);o.stop(ctx.currentTime+d+.02)}catch(e){}}
+let micErr=null,micWait=0;
+async function getMic(){
+ // 통합 화면 안에서는 바깥 화면의 마이크를 씀(권한 확인이 바깥 화면에 뜸)
+ let md=navigator.mediaDevices;try{if(parent!==window&&parent.navigator.mediaDevices)md=parent.navigator.mediaDevices}catch(e){}
+ if(!md?.getUserMedia)throw new Error('이 화면에서는 마이크를 쓸 수 없습니다.');
+ const o={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}};
+ for(let k=0;;k++){try{return await md.getUserMedia(o)}catch(e){if(k===3||e.name==='NotAllowedError'||e.name==='SecurityError'||e.name==='NotFoundError')throw e;await new Promise(r=>setTimeout(r,500))}}
+}
+const freeMic=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null};
 function start(){
  if(run){stop();return}
+ if(micWait)return;
  const cd=$('cd');
- if(cdT){clearTimeout(cdT);cdT=null;cd.classList.remove('on');$('start').style.visibility='';return}
+ if(cdT){clearTimeout(cdT);cdT=null;cd.classList.remove('on');$('start').style.visibility='';freeMic();return}
  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
- vOff(true);vSet('');$('start').style.visibility='hidden';cd.classList.add('on');
+ vOff(true);vSet('');micErr=null;const id=micWait=Date.now();
+ $('start').textContent='마이크 연결 중…';$('msg').style.color='var(--mut)';$('msg').textContent='마이크 사용을 물으면 허용해 주세요. 허용 후 화면이 새로 열리면 시작을 한 번 더 누르세요.';
+ let over=false;const p=getMic();p.then(s=>{if(over)s.getTracks().forEach(t=>t.stop())},()=>{});
+ Promise.race([p,new Promise((_,no)=>setTimeout(()=>{over=true;no(new Error('마이크 응답이 없습니다.'))},20000))]).then(s=>{stream=s},e=>{micErr=e}).then(()=>{if(micWait!==id)return;micWait=0;$('start').textContent='▶ 시작';$('msg').textContent='';count321()});
+}
+function count321(){
+ const cd=$('cd');$('start').style.visibility='hidden';cd.classList.add('on');
  const seq=[['3',660],['2',660],['1',660],['시작!',990]];let i=0;
  const step=()=>{const [t,f]=seq[i];cd.innerHTML=`<span${i==3?' style="font-size:.55em"':''}>${t}</span>`;tone(f,i==3?.5:.18);
   try{if($('voice').checked){const u=new SpeechSynthesisUtterance(i==3?'시작':['셋','둘','하나'][i]);u.lang='ko-KR';u.rate=1.2;speechSynthesis.cancel();speechSynthesis.speak(u)}}catch(e){}
@@ -206,13 +225,12 @@ async function begin(){
  if(run)return;
  $('msg').textContent='';
  try{
-  if(!navigator.mediaDevices?.getUserMedia)throw new Error('이 브라우저(또는 http 주소)에서는 마이크를 쓸 수 없습니다. https 주소나 PC 크롬에서 열어 주세요.');
-  for(let k=0;k<4;k++){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});break}catch(err){if(k==3||err.name==='NotAllowedError'||err.name==='SecurityError'||parent!==window)throw err;await new Promise(r=>setTimeout(r,500))}}
+  if(micErr)throw micErr;
   ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();try{await ctx.resume()}catch(x){}
   if(ctx.state!=='running'){const go=()=>{ctx.resume();document.removeEventListener('pointerdown',go)};document.addEventListener('pointerdown',go);$('msg').textContent='화면을 한 번 터치하면 소리 감지가 시작됩니다.'}
   const src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=2048;
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;src.connect(hp).connect(an);
-  buf=new Float32Array(an.fftSize);try{parent.anVoice&&parent.anVoice.pause()}catch(x){}run=true;window.rowRunning=true;if(!t0)t0=performance.now();base=0.01;
+  buf=new Float32Array(an.fftSize);try{parent.anVoice&&parent.anVoice.pause()}catch(x){}run=true;window.rowRunning=true;if(!t0)t0=performance.now();base=0.01;env=.01;low=1;above=false;lt=warm=performance.now();
   $('start').textContent='⏸ 정지';$('start').classList.add('run');vOff(true);$('msg').style.color='var(--mut)';$('msg').textContent='처음 3~5초는 주변 소음을 학습합니다.';
   setTimeout(()=>{if(run)$('msg').textContent=''},5000);lockOn();loop();
  }catch(e){manual(e)}
@@ -221,7 +239,7 @@ async function begin(){
 function manual(e){
  run=true;window.rowRunning=true;an=null;stream=null;if(!t0)t0=performance.now();
  $('start').textContent='⏸ 정지';$('start').classList.add('run');vOff(true);$('lv').style.width='0';
- $('msg').style.color='var(--mut)';$('msg').textContent='마이크를 쓸 수 없어 수동 모드로 시작했습니다. 노를 당길 때마다 "+1 수동"을 누르거나 🎤 음성으로 "하나"라고 말하세요.';
+ $('msg').style.color='var(--mut)';$('msg').textContent='마이크를 쓸 수 없어 수동 모드로 시작했습니다. 노를 당길 때마다 "+1 수동"을 누르세요.';try{parent.anNoMic&&parent.anNoMic()}catch(x){}
  lockOn();loop();
 }
 let wl=null;
